@@ -52,8 +52,8 @@ body {
   left: 0;
 }
 
-/* Sahne çentiğin altında başlar, ekranın en altına kadar iner (klavye alt çizginin altına uzanır);
-   panel ve liste alt çizgi için kendi içinde boşluk bırakır. */
+/* Sahne çentiğin altında başlar, ekranın en altına kadar iner. Alt çizgi ve yuvarlak köşeler için
+   dik ekranda düğme çubuğu, yatayda panel, her ikisinde liste kendi içinde boşluk bırakır. */
 #stage {
   position: fixed;
   top: 0;
@@ -816,6 +816,7 @@ html.home-screen {
   flex: 0 0 auto;
   pointer-events: auto;
   position: relative;
+  z-index: 0;                         /* hap zemini (::before, -1) çubuğun arkasına düşmesin */
   height: 44px;
   margin: -8px 10px -8px -8px;
   padding: 0 14px 0 8px;
@@ -986,6 +987,44 @@ html.home-screen {
 
   .pbtn {
     height: 48px;
+  }
+}
+
+
+/* ---------- Dik ekran: oynatma düğmeleri klavyenin altında ----------
+   Telefonun yuvarlak köşeleri uçtaki tuşları kırpmasın; düğmeler başparmağa yakın olsun. */
+@media (orientation: portrait) {
+  #stage {
+    --bar-bottom: max(8px, calc(env(safe-area-inset-bottom, 0px) - 8px));
+    --bar-height: calc(72px + var(--bar-bottom));
+  }
+
+  .topbar {
+    position: static;                 /* düğmeler sahneye göre yerleşsin */
+    z-index: auto;                    /* düğmeler panelin önünde kalabilsin */
+  }
+
+  .controls {
+    margin-top: 2px;
+  }
+
+  .buttons {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;                       /* ayarlar paneli arkasından kayarak açılır */
+    height: var(--bar-height);
+    padding: 8px 12px var(--bar-bottom);
+    background: #111414;
+  }
+
+  .roll-wrap {
+    margin-bottom: var(--bar-height);
+  }
+
+  .sheet {
+    padding-bottom: 12px;
   }
 }
 
