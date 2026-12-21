@@ -52,7 +52,8 @@ body {
   left: 0;
 }
 
-/* Sahne iPhone'un çentik ve ana ekran çubuğu alanlarının içinde kalır. */
+/* Sahne çentiğin altında başlar, ekranın en altına kadar iner (klavye alt çizginin altına uzanır);
+   panel ve liste alt çizgi için kendi içinde boşluk bırakır. */
 #stage {
   position: fixed;
   top: 0;
@@ -61,13 +62,28 @@ body {
   left: 0;
   top: env(safe-area-inset-top, 0px);
   right: env(safe-area-inset-right, 0px);
-  bottom: env(safe-area-inset-bottom, 0px);
   left: env(safe-area-inset-left, 0px);
 }
 
 #stage {
   display: flex;
   flex-direction: column;
+}
+
+/* iPhone'da ana ekrandan açılınca sayfa, durum çubuğu kadar kısa bildiriliyor ve altta boşluk
+   kalıyor. app.js (fitHomeScreen) eksiği ölçer, sayfa o kadar uzatılır. */
+html.home-screen {
+  height: calc(100% + var(--missing-height, 0px));
+}
+
+.home-screen body {
+  position: absolute;
+  bottom: auto;
+  height: calc(100% + var(--missing-height, 0px));
+}
+
+.home-screen #stage {
+  position: absolute;
 }
 
 /* ---------- Üst çubuk: başlık, düğmeler, zaman çubuğu ---------- */
@@ -525,6 +541,7 @@ body {
   touch-action: pan-y;                /* panel uzunsa parmakla kaydırılabilsin */
   overscroll-behavior: contain;
   padding: 4px 16px 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   background: #111725;
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px 16px 0 0;
@@ -945,6 +962,7 @@ body {
     max-width: 62%;
     max-height: none;
     padding: 2px 14px 10px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     border-top: 0;
     border-left: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 14px 0 0 0;
@@ -1070,6 +1088,7 @@ body {
   touch-action: pan-y;
   overscroll-behavior: contain;
   padding: 6px 12px 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
 }
 
 .lib-section {
@@ -4491,6 +4510,18 @@ function createDelayControl(engine, pauseSong) {
     if (engine.context.state !== 'running' && clock.playing) controls.pauseQuietly();
   };
 
+  // iPhone ana ekran uygulaması: sayfa yüksekliği durum çubuğu kadar kısa bildirilebiliyor.
+  // Eksik kısmı ölç, CSS sayfayı o kadar uzatsın. Büyük fark (ör. bölünmüş ekran) bu hata değildir.
+  function fitHomeScreen() {
+    if (!window.navigator.standalone) return;
+    const root = document.documentElement;
+    const portrait = window.innerWidth < window.innerHeight;
+    const full = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
+    const missing = full - root.clientHeight;
+    root.classList.add('home-screen');
+    root.style.setProperty('--missing-height', (missing > 0 && missing <= 100 ? missing : 0) + 'px');
+  }
+
   // Ekran boyutu / yön değişince yeniden ölç
   let resizeQueued = false;
   function queueResize() {
@@ -4498,12 +4529,14 @@ function createDelayControl(engine, pauseSong) {
     resizeQueued = true;
     requestAnimationFrame(function () {
       resizeQueued = false;
+      fitHomeScreen();
       renderer.resize();
     });
   }
   window.addEventListener('resize', queueResize);
   window.addEventListener('orientationchange', queueResize);
   if (window.ResizeObserver) new ResizeObserver(queueResize).observe(canvas);
+  fitHomeScreen();
   renderer.resize();
 
   // iOS Safari: iki parmakla zoom ve çift dokunma zoom'unu engelle
