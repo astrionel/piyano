@@ -1,0 +1,4543 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0f0f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <title>Piyano Oynatıcı</title>
+  <meta name="claude:search" content="Yukarıdan düşen notalarla piyano çalışma oynatıcısı: notalar ekranın altındaki klavyeye düşer, değdiği tuş yanar, sağ el ve sol el ayrı renktedir. MIDI dosyası eklenir, hız, A–B döngüsü ve el seçimiyle bölüm bölüm çalışılır. Koyu ekranlı, telefona göre yapılmış bir falling-notes piano tutorial / MIDI player.">
+  <style>
+/* Piyano Oynatıcı — görünüm
+   Renklerin asıl kaynağı app.js içindeki THEME nesnesidir;
+   --right / --left değişkenleri oradan ayarlanır. */
+
+:root {
+  --bg: #0d0f0f;
+  --text: #e8ecf4;
+  --right: #ff81d4;
+  --left: #5b21ff;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;               /* kaydırma ve parmakla zoom yok */
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Sayfa kendi yerinde sabit: iOS'ta lastik bant kaymasını da engeller. */
+body {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Sahne iPhone'un çentik ve ana ekran çubuğu alanlarının içinde kalır. */
+#stage {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  left: env(safe-area-inset-left, 0px);
+}
+
+#stage {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Üst çubuk: başlık, düğmeler, zaman çubuğu ---------- */
+
+.topbar {
+  flex: 0 0 auto;
+  padding: 8px 12px 6px;
+  background: #111414;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  position: relative;
+  z-index: 2;
+}
+
+.controls {
+  margin-top: 6px;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 0;
+  margin: 0 7px;
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: #dfe5f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, transform 0.1s, opacity 0.2s;
+}
+
+.btn svg {
+  width: 26px;
+  height: 26px;
+  fill: currentColor;
+  display: block;
+}
+
+.btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.btn:focus {
+  outline: none;
+}
+
+.btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55);
+}
+
+.svg-num {
+  font-size: 8.5px;
+  font-weight: 700;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  fill: currentColor;
+}
+
+.btn-play {
+  width: 60px;
+  height: 60px;
+  background: #f2f4f8;
+  color: #0a0e17;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.btn-play:active {
+  background: #ffffff;
+}
+
+.btn-play svg {
+  width: 28px;
+  height: 28px;
+}
+
+.btn-play .icon-pause { display: none; }
+.btn-play.is-active .icon-play { display: none; }
+.btn-play.is-active .icon-pause { display: block; }
+
+.btn-play.is-loading {
+  opacity: 0.4;
+}
+
+/* Zaman çubuğu */
+.timeline {
+  display: flex;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.time {
+  flex: 0 0 auto;
+  width: 40px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(232, 236, 244, 0.75);
+}
+
+#elapsed { text-align: left; }
+#total { text-align: right; }
+
+.seek {
+  position: relative;
+  flex: 1 1 auto;
+  height: 44px;                       /* parmak için geniş dokunma alanı */
+  margin: 0 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.seek-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.seek-fill {
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--left), var(--right));
+}
+
+.seek-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.12s;
+}
+
+.seek.is-dragging .seek-thumb {
+  transform: scale(1.35);
+}
+
+.seek-thumb {
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* A–B döngü bölgesi (çubuğun üstünde sarı bant) */
+.seek-loop {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  background: rgba(255, 209, 102, 0.85);
+}
+
+.seek-loop.is-off {
+  background: rgba(255, 209, 102, 0.3);
+}
+
+/* A / B işaretleri: 32×44 px dokunma alanı, üstte küçük harf etiketi */
+.seek-mark {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 44px;
+  margin-left: -16px;
+  z-index: 3;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.seek-mark::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 13px;
+  width: 2px;
+  height: 18px;
+  border-radius: 1px;
+  background: #ffd166;
+}
+
+.seek-mark-tag {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 16px;
+  height: 14px;
+  margin-left: -8px;
+  border-radius: 4px;
+  background: #ffd166;
+  color: #1a1405;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+
+.seek-mark.is-off .seek-mark-tag,
+.seek-mark.is-off::after {
+  opacity: 0.45;
+}
+
+/* ---------- Düşen notalar alanı ---------- */
+
+.roll-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#roll {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Büyük 3, 2, 1 */
+.countdown {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 30%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 128px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 0 30px rgba(255, 255, 255, 0.35), 0 4px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.countdown.is-on {
+  -webkit-animation: count-pop 1s ease-out both;
+  animation: count-pop 1s ease-out both;
+}
+
+@-webkit-keyframes count-pop {
+  0% { opacity: 0; -webkit-transform: scale(1.5); }
+  18% { opacity: 1; -webkit-transform: scale(1); }
+  80% { opacity: 1; -webkit-transform: scale(0.94); }
+  100% { opacity: 0.15; -webkit-transform: scale(0.9); }
+}
+
+@keyframes count-pop {
+  0% { opacity: 0; transform: scale(1.5); }
+  18% { opacity: 1; transform: scale(1); }
+  80% { opacity: 1; transform: scale(0.94); }
+  100% { opacity: 0.15; transform: scale(0.9); }
+}
+
+/* Yükleniyor */
+.loading {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  -webkit-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  padding: 12px 18px;
+  border-radius: 24px;
+  background: rgba(10, 14, 23, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.3s;
+}
+
+.loading.is-done {
+  opacity: 0;
+}
+
+.spinner {
+  width: 18px;
+  height: 18px;
+  margin-right: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #ffffff;
+  -webkit-animation: spin 0.8s linear infinite;
+  animation: spin 0.8s linear infinite;
+}
+
+@-webkit-keyframes spin { to { -webkit-transform: rotate(360deg); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Küçük ipucu (sessiz mod vb.) */
+.toast {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  -webkit-transform: translateX(-50%);
+  transform: translateX(-50%);
+  max-width: 92%;
+  display: flex;
+  align-items: center;
+  padding: 9px 14px;
+  border-radius: 18px;
+  background: rgba(24, 30, 44, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: opacity 0.3s;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast.is-hiding {
+  opacity: 0;
+}
+
+.toast-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  fill: currentColor;
+  opacity: 0.85;
+}
+
+.toast.no-icon .toast-icon {
+  display: none;
+}
+
+.toast {
+  z-index: 6;
+}
+
+/* ---------- Rozet: o anki hız, el ve döngü ---------- */
+
+.badge {
+  -webkit-appearance: none;
+  appearance: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 3;
+  min-height: 44px;                   /* dokunma alanı; görünen hap daha küçük */
+  padding: 14px 18px 14px 16px;
+  line-height: 1;
+  border: 0;
+  background: transparent;
+  color: rgba(232, 236, 244, 0.82);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Görünen hap: düğmenin içinde, kenarlardan biraz içeride */
+.badge::before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 6px;
+  right: 8px;
+  border-radius: 15px;
+  background: rgba(16, 21, 32, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  z-index: -1;
+}
+
+.badge.is-custom {
+  color: #ffe3a3;
+}
+
+.badge.is-custom::before {
+  border-color: rgba(255, 209, 102, 0.4);
+}
+
+.badge:active::before {
+  background: rgba(40, 48, 66, 0.9);
+}
+
+.badge-sep {
+  margin: 0 5px;
+  opacity: 0.5;
+}
+
+.badge-icon {
+  width: 13px;
+  height: 13px;
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+
+/* ---------- Ayarlar paneli ---------- */
+
+.sheet-backdrop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  background: rgba(3, 5, 9, 0.35);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0s linear 0.2s;
+}
+
+.sheet-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s;
+}
+
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  max-height: 82%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;                /* panel uzunsa parmakla kaydırılabilsin */
+  overscroll-behavior: contain;
+  padding: 4px 16px 12px;
+  background: #111725;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+  -webkit-transform: translateY(105%);
+  transform: translateY(105%);
+  visibility: hidden;
+  transition: -webkit-transform 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+
+.sheet.is-open {
+  -webkit-transform: translateY(0);
+  transform: translateY(0);
+  visibility: visible;
+  transition: -webkit-transform 0.25s ease, transform 0.25s ease;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sheet-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.btn.btn-close {
+  margin: 0 -6px 0 0;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+}
+
+.btn.is-on {
+  background: rgba(255, 209, 102, 0.22);
+  color: #ffe3a3;
+}
+
+.group {
+  margin-top: 10px;
+}
+
+.group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.group-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(232, 236, 244, 0.6);
+}
+
+.group-value {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ortak: panel düğmeleri */
+.chip,
+.pbtn,
+.seg {
+  -webkit-appearance: none;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  color: #dfe5f0;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.chip:active,
+.pbtn:active,
+.seg:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.chip.is-on,
+.pbtn.is-on,
+.seg.is-on {
+  background: rgba(255, 209, 102, 0.2);
+  border-color: rgba(255, 209, 102, 0.6);
+  color: #ffe3a3;
+}
+
+/* Hız: hazır seçenekler */
+.chips {
+  display: flex;
+  margin: 0 -3px;
+}
+
+.chip {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  margin: 0 3px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hız: ince ayar kaydırıcısı (5'lik adım) */
+.slider {
+  position: relative;
+  height: 44px;
+  margin: 2px 10px 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.slider:focus {
+  outline: none;
+}
+
+.slider-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.slider-fill {
+  height: 100%;
+  width: 0;
+  background: #ffd166;
+}
+
+.slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  transition: transform 0.12s;
+}
+
+.slider.is-dragging .slider-thumb,
+.slider:focus-visible .slider-thumb {
+  transform: scale(1.2);
+}
+
+/* Döngü düğmeleri */
+.prow {
+  display: flex;
+  margin: 0 -3px;
+}
+
+.pbtn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 52px;
+  margin: 0 3px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.pbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pbtn-main {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.pbtn-main.pbtn-word {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pbtn-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.pbtn.is-set .pbtn-main {
+  color: #ffd166;
+}
+
+.hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: rgba(232, 236, 244, 0.55);
+}
+
+/* El seçimi: üç parçalı düğme */
+.segs {
+  display: flex;
+}
+
+.seg {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  margin-left: -1px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.seg:first-child {
+  margin-left: 0;
+  border-radius: 10px 0 0 10px;
+}
+
+.seg:last-child {
+  border-radius: 0 10px 10px 0;
+}
+
+.seg.is-on {
+  position: relative;
+  z-index: 1;
+}
+
+.credit {
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: rgba(232, 236, 244, 0.42);
+}
+
+.credit a {
+  color: rgba(232, 236, 244, 0.62);
+}
+
+/* Üstteki küçük bilgi satırı */
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+/* "Şarkılar" düğmesi: görünen hap 32px, dokunma alanı 44px (negatif margin) */
+.songs-btn {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  pointer-events: auto;
+  position: relative;
+  height: 44px;
+  margin: -8px 10px -8px -8px;
+  padding: 0 14px 0 8px;
+  border: 0;
+  background: transparent;
+  color: #e8ecf4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.songs-btn::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 2px;
+  right: 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  z-index: -1;
+}
+
+.songs-btn:active::before {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.songs-btn svg {
+  width: 17px;
+  height: 17px;
+  margin-right: 6px;
+  fill: currentColor;
+}
+
+/* Eski iPhone'lar flex "gap" bilmiyor: aralıklar margin ile */
+.song-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legend {
+  display: flex;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 12px;
+  transition: opacity 0.2s;
+}
+
+.legend-item.is-muted {
+  opacity: 0.35;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.dot-right {
+  background: var(--right);
+  box-shadow: 0 0 6px var(--right);
+}
+
+.dot-left {
+  background: var(--left);
+  box-shadow: 0 0 6px var(--left);
+}
+
+/* Yatay ekran: her şey tek satırda, notalara daha çok yer kalsın */
+@media (orientation: landscape) and (max-height: 500px) {
+  .topbar {
+    display: flex;
+    align-items: center;
+    padding: 4px 12px;
+  }
+
+  .hud {
+    flex: 0 1 auto;
+    max-width: 26%;
+    font-size: 11px;
+    margin-right: 8px;
+  }
+
+  .legend {
+    display: none;
+  }
+
+  .controls {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    margin-top: 0;
+  }
+
+  .buttons {
+    flex: 0 0 auto;
+  }
+
+  .btn {
+    width: 44px;
+    height: 44px;
+    margin: 0 4px;
+  }
+
+  .btn-play {
+    width: 50px;
+    height: 50px;
+  }
+
+  .timeline {
+    flex: 1 1 auto;
+    margin: 0 0 0 10px;
+  }
+
+  .countdown {
+    font-size: 96px;
+    bottom: 25%;
+  }
+
+  /* Ayarlar sağdan açılan yan panel olur; notalar solda görünmeye devam eder */
+  .sheet {
+    top: 0;
+    left: auto;
+    width: 360px;
+    max-width: 62%;
+    max-height: none;
+    padding: 2px 14px 10px;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px 0 0 0;
+    box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+    -webkit-transform: translateX(105%);
+    transform: translateX(105%);
+  }
+
+  .sheet.is-open {
+    -webkit-transform: translateX(0);
+    transform: translateX(0);
+  }
+
+  .sheet-backdrop {
+    background: rgba(3, 5, 9, 0.2);
+  }
+
+  .group {
+    margin-top: 6px;
+  }
+
+  .pbtn {
+    height: 48px;
+  }
+}
+
+
+/* ---------- Şarkı kütüphanesi (tam ekran) ---------- */
+
+.library {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  background: #0b101b;
+  -webkit-transform: translateY(100%);
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: -webkit-transform 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
+}
+
+.library.is-open {
+  -webkit-transform: translateY(0);
+  transform: translateY(0);
+  visibility: visible;
+  transition: -webkit-transform 0.25s ease, transform 0.25s ease;
+}
+
+.lib-inner {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.lib-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px 6px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.lib-title {
+  flex: 1 1 auto;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.lib-add {
+  position: relative;
+  flex: 0 0 auto;
+  height: 44px;
+  margin-right: 8px;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: #f2f4f8;
+  color: #0a0e17;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.lib-add:active {
+  background: #ffffff;
+  -webkit-transform: scale(0.96);
+  transform: scale(0.96);
+}
+
+.lib-add svg {
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+}
+
+/* Gerçek dosya seçici görünmez ama erişilebilir (iOS'ta display:none bazen açılmıyor) */
+.file-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.lib-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 6px 12px 24px;
+}
+
+.lib-section {
+  margin: 14px 4px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(232, 236, 244, 0.55);
+}
+
+.lib-list {
+  list-style: none;
+}
+
+.lib-list[hidden] {
+  display: none;
+}
+
+.lib-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.lib-item.is-current {
+  background: rgba(255, 209, 102, 0.1);
+  border-color: rgba(255, 209, 102, 0.45);
+}
+
+.lib-open {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 8px 8px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+  border-radius: 12px;
+}
+
+.lib-open:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lib-name {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lib-meta {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(232, 236, 244, 0.55);
+}
+
+.lib-tag {
+  position: absolute;
+  top: 9px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  background: rgba(255, 209, 102, 0.22);
+  color: #ffe3a3;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lib-item.is-current .lib-name {
+  padding-right: 48px;
+}
+
+.lib-icon {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(232, 236, 244, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.lib-icon:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.lib-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.lib-icon.is-danger {
+  color: #ff8f8f;
+}
+
+.lib-empty {
+  padding: 16px 14px;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(232, 236, 244, 0.8);
+}
+
+.lib-empty[hidden] {
+  display: none;
+}
+
+.lib-empty strong {
+  display: inline-block;
+  min-width: 20px;
+  border-radius: 6px;
+  background: #f2f4f8;
+  color: #0a0e17;
+  text-align: center;
+}
+
+.lib-desktop-only {
+  display: none;
+  margin-top: 6px;
+  font-size: 13px;
+  color: rgba(232, 236, 244, 0.55);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lib-desktop-only { display: block; }
+}
+
+.lib-msg {
+  margin: 8px 0 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(79, 179, 255, 0.12);
+  border: 1px solid rgba(79, 179, 255, 0.35);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+
+.lib-msg.is-error {
+  background: rgba(255, 99, 99, 0.12);
+  border-color: rgba(255, 120, 120, 0.5);
+  color: #ffd2d2;
+}
+
+.lib-msg[hidden],
+.lib-note[hidden] {
+  display: none;
+}
+
+.lib-note {
+  margin-top: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 209, 102, 0.1);
+  border: 1px solid rgba(255, 209, 102, 0.35);
+  color: #ffe3a3;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+/* ---------- Sayfa içi diyalog ---------- */
+
+.dialog-wrap {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(3, 5, 9, 0.6);
+}
+
+.dialog-wrap[hidden] {
+  display: none;
+}
+
+.dialog {
+  width: 100%;
+  max-width: 340px;
+  padding: 18px 16px 14px;
+  border-radius: 16px;
+  background: #161d2d;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+}
+
+.dialog-title {
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.dialog-text {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(232, 236, 244, 0.8);
+}
+
+.dialog-text[hidden],
+.dialog-input[hidden] {
+  display: none;
+}
+
+.dialog-input {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 12px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #0b101b;
+  color: #e8ecf4;
+  font: inherit;
+  font-size: 16px;                    /* 16px altı iOS'ta sayfayı yakınlaştırır */
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
+
+.dialog-input:focus {
+  outline: none;
+  border-color: rgba(255, 209, 102, 0.7);
+}
+
+.dialog-buttons {
+  display: flex;
+  margin: 16px -4px 0;
+}
+
+.dbtn {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 46px;
+  margin: 0 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e8ecf4;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dbtn:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.dbtn.is-primary {
+  background: #f2f4f8;
+  border-color: #f2f4f8;
+  color: #0a0e17;
+}
+
+.dbtn.is-danger {
+  background: #e5484d;
+  border-color: #e5484d;
+  color: #ffffff;
+}
+
+/* ---------- Sürükle-bırak ipucu (bilgisayar) ---------- */
+
+.drop-hint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  padding: 16px;
+  background: rgba(3, 5, 9, 0.7);
+  display: flex;
+  pointer-events: none;
+}
+
+.drop-hint[hidden] {
+  display: none;
+}
+
+.drop-box {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(255, 209, 102, 0.8);
+  border-radius: 18px;
+  color: #ffe3a3;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .hud {
+    max-width: 34%;
+  }
+
+  .songs-btn {
+    margin-right: 8px;
+  }
+
+  .lib-head {
+    padding: 2px 12px 2px 16px;
+  }
+
+  .lib-title {
+    font-size: 17px;
+  }
+
+  .lib-open {
+    min-height: 50px;
+  }
+}
+
+/* Ses gecikmesi ölçümü */
+.delay-test {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  margin: 10px 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.delay-test.is-on { min-height: 120px; border-color: #ffd166; color: #ffd166; }
+.delay-info { margin: 6px 0 0; font-size: 11px; line-height: 1.4; opacity: 0.55; }
+
+</style>
+<meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-title" content="Piyano">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="simge-192.png">
+  <link rel="apple-touch-icon" href="simge-180.png">
+</head>
+<body>
+  <main id="stage">
+    <header class="topbar">
+      <div class="hud">
+        <button type="button" class="songs-btn" id="songsBtn" aria-controls="library" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 17.5V6l10-2v11.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+            <circle cx="6.5" cy="17.5" r="2.6"/>
+            <circle cx="16.5" cy="15.5" r="2.6"/>
+          </svg>
+          <span>Şarkılar</span>
+        </button>
+        <div class="song-title" id="songTitle"></div>
+        <div class="legend" aria-label="Renkler">
+          <span class="legend-item" id="legendRight"><span class="dot dot-right"></span>Sağ el</span>
+          <span class="legend-item" id="legendLeft"><span class="dot dot-left"></span>Sol el</span>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="buttons">
+          <button type="button" class="btn" id="restartBtn" aria-label="Başa sar">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="5" y="5" width="2.6" height="14" rx="1"/>
+              <path d="M19 6.2v11.6a1 1 0 0 1-1.55.83L9.2 12.83a1 1 0 0 1 0-1.66l8.25-5.8A1 1 0 0 1 19 6.2z"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" id="backBtn" aria-label="10 saniye geri">
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              <path d="M14 5a9 9 0 1 1-8.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M14 1.5v7l-4.5-3.5z"/>
+              <text x="14.5" y="18" text-anchor="middle" class="svg-num">10</text>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-play is-loading" id="playBtn" aria-label="Oynat">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-play">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>
+            </svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-pause">
+              <rect x="6.5" y="5" width="4" height="14" rx="1.2"/>
+              <rect x="13.5" y="5" width="4" height="14" rx="1.2"/>
+            </svg>
+          </button>
+          <button type="button" class="btn" id="fwdBtn" aria-label="10 saniye ileri">
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              <g transform="translate(28 0) scale(-1 1)">
+                <path d="M14 5a9 9 0 1 1-8.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M14 1.5v7l-4.5-3.5z"/>
+              </g>
+              <text x="13.5" y="18" text-anchor="middle" class="svg-num">10</text>
+            </svg>
+          </button>
+          <button type="button" class="btn" id="settingsBtn" aria-label="Ayarlar" aria-controls="sheet" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="6" width="17" height="1.8" rx="0.9"/>
+              <rect x="3.5" y="11.1" width="17" height="1.8" rx="0.9"/>
+              <rect x="3.5" y="16.2" width="17" height="1.8" rx="0.9"/>
+              <circle cx="15.5" cy="6.9" r="2.6"/>
+              <circle cx="8.5" cy="12" r="2.6"/>
+              <circle cx="13" cy="17.1" r="2.6"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="timeline">
+          <span class="time" id="elapsed">0:00</span>
+          <div class="seek" id="seek" role="slider" aria-label="Zaman çubuğu" aria-valuemin="0" tabindex="0">
+            <div class="seek-track">
+              <div class="seek-fill" id="seekFill"></div>
+              <div class="seek-loop" id="seekLoop"></div>
+            </div>
+            <div class="seek-thumb" id="seekThumb"></div>
+            <div class="seek-mark" id="markA" aria-label="Döngü başlangıcı (A)"><span class="seek-mark-tag">A</span></div>
+            <div class="seek-mark" id="markB" aria-label="Döngü bitişi (B)"><span class="seek-mark-tag">B</span></div>
+          </div>
+          <span class="time" id="total">0:00</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="roll-wrap">
+      <canvas id="roll" aria-label="Düşen notalar ve piyano klavyesi"></canvas>
+
+      <div class="countdown" id="countdown" aria-live="assertive"></div>
+
+      <div class="loading" id="loading" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="loadingText">Yükleniyor</span>
+      </div>
+
+      <div class="toast" id="toast" role="status" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="toast-icon">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>
+          <path d="M15.5 9l5 6M20.5 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span id="toastText"></span>
+      </div>
+
+      <!-- O anki hız / el / döngü: dokununca ayarlar açılır -->
+      <button type="button" class="badge" id="badge" aria-controls="sheet">
+        <span id="badgeRate">%100</span><span class="badge-sep">·</span><span id="badgeHand">İki el</span><span id="badgeLoop" style="display: none"><span class="badge-sep">·</span><svg viewBox="0 0 24 24" aria-hidden="true" class="badge-icon"><path d="M7 7h9.5a3.5 3.5 0 0 1 0 7H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 17H7.5a3.5 3.5 0 0 1 0-7H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span id="badgeLoopText"></span></span>
+      </button>
+
+      <!-- Ayarlar paneli -->
+      <div class="sheet-backdrop" id="sheetBackdrop"></div>
+      <section class="sheet" id="sheet" aria-label="Ayarlar" aria-hidden="true">
+        <div class="sheet-head">
+          <h2 class="sheet-title">Ayarlar</h2>
+          <button type="button" class="btn btn-close" id="sheetClose" aria-label="Ayarları kapat">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-title">Hız</span>
+            <span class="group-value" id="rateValue">%100</span>
+          </div>
+          <div class="chips" id="rateChips"></div>
+          <div class="slider" id="rateSlider" role="slider" tabindex="0" aria-label="Hız ince ayarı"
+               aria-valuemin="25" aria-valuemax="150" aria-valuenow="100">
+            <div class="slider-track"><div class="slider-fill" id="rateFill"></div></div>
+            <div class="slider-thumb" id="rateThumb"></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-title">Döngü</span>
+          </div>
+          <div class="prow">
+            <button type="button" class="pbtn" id="loopABtn" aria-label="Döngü başlangıcı: şu anki konum">
+              <span class="pbtn-main">A</span><span class="pbtn-sub" id="loopATime">—</span>
+            </button>
+            <button type="button" class="pbtn" id="loopBBtn" aria-label="Döngü bitişi: şu anki konum">
+              <span class="pbtn-main">B</span><span class="pbtn-sub" id="loopBTime">—</span>
+            </button>
+            <button type="button" class="pbtn" id="loopToggle" aria-pressed="false">
+              <span class="pbtn-main pbtn-word">Döngü</span><span class="pbtn-sub" id="loopToggleText">Kapalı</span>
+            </button>
+            <button type="button" class="pbtn" id="loopClear">
+              <span class="pbtn-main pbtn-word">Temizle</span><span class="pbtn-sub">A ve B</span>
+            </button>
+          </div>
+          <p class="hint" id="loopHint"></p>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-title">El</span>
+          </div>
+          <div class="segs" id="handGroup">
+            <button type="button" class="seg" data-hand="both">İki el</button>
+            <button type="button" class="seg" data-hand="right"><span class="dot dot-right"></span>Sağ el</button>
+            <button type="button" class="seg" data-hand="left"><span class="dot dot-left"></span>Sol el</button>
+          </div>
+          <p class="hint">Seçilmeyen elin notaları soluk görünür ve çalmaz.</p>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <span class="group-title">Ses gecikmesi</span>
+            <span class="group-value" id="delayValue">0 ms</span>
+          </div>
+          <div class="chips" id="delayChips"></div>
+          <div class="slider" id="delaySlider" role="slider" tabindex="0" aria-label="Ses gecikmesi ince ayarı"
+               aria-valuemin="0" aria-valuemax="1500" aria-valuenow="0">
+            <div class="slider-track"><div class="slider-fill" id="delayFill"></div></div>
+            <div class="slider-thumb" id="delayThumb"></div>
+          </div>
+          <button type="button" class="delay-test" id="delayTest">Sesi ölç</button>
+          <p class="hint" id="delayTestMsg" role="status">Ses görüntüden geç geliyorsa "Sesi ölç"e bas ya da değeri elle artır.</p>
+          <p class="delay-info" id="delayInfo"></p>
+        </div>
+
+        <p class="credit">
+          Piyano sesleri: Salamander Grand Piano V3, Alexander Holm.
+          <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>
+        </p>
+      </section>
+    </div>
+
+    <!-- Şarkı kütüphanesi: tam ekran -->
+    <section class="library" id="library" role="dialog" aria-label="Şarkılar" aria-hidden="true">
+      <div class="lib-inner">
+        <div class="lib-head">
+          <h2 class="lib-title">Şarkılar</h2>
+          <label class="lib-add" aria-label="Şarkı ekle (MIDI dosyası)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+            <span>Ekle</span>
+            <!-- accept iOS dışında JS ile eklenir (iOS'ta MIDI dosyaları soluk görünmesin) -->
+            <input type="file" id="fileInput" class="file-input" multiple>
+          </label>
+          <button type="button" class="btn btn-close" id="libClose" aria-label="Şarkıları kapat">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="lib-body">
+          <p class="lib-msg" id="libMsg" role="alert" hidden></p>
+
+          <h3 class="lib-section">Eklediklerin</h3>
+          <ul class="lib-list" id="libList"></ul>
+          <div class="lib-empty" id="libEmpty">
+            <p>MIDI dosyası eklemek için <strong>+</strong> düğmesine bas, Dosyalar'dan seç.</p>
+            <p class="lib-desktop-only">Bilgisayarda dosyayı bu pencereye sürükleyip bırakabilirsin.</p>
+          </div>
+
+          <h3 class="lib-section">Örnek</h3>
+          <ul class="lib-list" id="libSample"></ul>
+
+          <p class="lib-note" id="libStorageNote" hidden>
+            Bu tarayıcı şarkıları kalıcı kaydedemiyor. Eklediğin şarkılar sayfa kapanınca listeden silinir.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sayfa içi onay / ad diyaloğu -->
+    <div class="dialog-wrap" id="dialog" hidden>
+      <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialogTitle">
+        <h3 class="dialog-title" id="dialogTitle"></h3>
+        <p class="dialog-text" id="dialogText"></p>
+        <input type="text" class="dialog-input" id="dialogInput" maxlength="80" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Şarkının adı">
+        <div class="dialog-buttons">
+          <button type="button" class="dbtn" id="dialogCancel">Vazgeç</button>
+          <button type="button" class="dbtn is-primary" id="dialogOk">Tamam</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sürükle-bırak (bilgisayar) -->
+    <div class="drop-hint" id="dropHint" hidden>
+      <div class="drop-box">MIDI dosyasını bırak, listeye eklensin</div>
+    </div>
+  </main>
+
+  <script>
+'use strict';
+
+/* =====================================================================
+   Piyano Oynatıcı — Adım 1: Temel görüntü, Adım 2: Ses,
+   Adım 3: Çalışma özellikleri (hız, A–B döngüsü, el seçimi)
+
+   Dosyanın bölümleri:
+     1) Tema ve sabitler
+     2) Şarkı veri modeli (format, el atama kuralı, hazırlama)
+     3) Örnek parça: Neşeye Övgü (Beethoven)
+     4) Ses motoru, zaman kaynağı (tek currentTime) ve nota planlayıcı
+     5) Klavye geometrisi (görünen aralık, tuş konumları)
+     6) Çizim (canvas renderer)
+     7) Kontroller (düğmeler, geri sayım, zaman çubuğu, ipuçları)
+     7b) Çalışma ayarları paneli (hız, döngü, el seçimi, rozet)
+     9) Şarkı kütüphanesi (Adım 4): MIDI okuyucu, kayıt (IndexedDB),
+        şarkı başına ayarlar (localStorage), liste ve diyalog arayüzü
+     8) Başlatma, şarkı değiştirme ve çizim döngüsü
+
+   Eski iPhone'larda da çalışsın diye ?. ve ?? gibi yeni sözdizimi,
+   ctx.roundRect ve dvh kullanılmıyor.
+   ===================================================================== */
+
+
+/* ---------------------------------------------------------------------
+   1) Tema ve sabitler
+   --------------------------------------------------------------------- */
+
+const THEME = {
+  bgTop: '#0d0f0f',
+  bgBottom: '#202526',
+  laneOctave: 'rgba(255, 255, 255, 0.075)',
+  laneFE: 'rgba(255, 255, 255, 0.03)',
+  hitLine: 'rgba(255, 255, 255, 0.18)',
+  keybed: '#05070b',
+  felt: '#2a1420',
+  whiteKeyTop: '#fbf9f4',
+  whiteKeyBottom: '#dcd8cf',
+  blackKeyTop: '#2c303b',
+  blackKeyBottom: '#0c0e13',
+  hands: {
+    right: {
+      base: '#ff81d4',     // düşen nota (beyaz tuş)
+      deep: '#de70b8',     // düşen nota (siyah tuş)
+      bright: '#ffb3e5',   // çalınan nota
+      keyWhite: '#ff9ddd', // yanan beyaz tuş
+      keyBlack: '#d96eb4', // yanan siyah tuş
+      glow: 'rgba(255, 129, 212, '
+    },
+    left: {
+      base: '#5b21ff',
+      deep: '#7240ff',
+      bright: '#9d7aff',
+      keyWhite: '#7f52ff',
+      keyBlack: '#5b21ff',
+      glow: 'rgba(91, 33, 255, '
+    }
+  }
+};
+
+const MIDI_LOWEST = 21;           // A0, 88 tuşlu piyanonun ilk tuşu
+const MIDI_HIGHEST = 108;         // C8, son tuşu
+const MIDDLE_C = 60;              // orta Do
+
+const RANGE_PADDING = 2;          // şarkı aralığının iki yanına bırakılan yarım ton
+const MIN_WHITE_KEYS = 15;        // çok dar parçalarda tuşlar aşırı büyümesin
+
+// Gerçek piyano oranları (beyaz tuşa göre)
+const BLACK_KEY_WIDTH = 0.58;
+const BLACK_KEY_LENGTH = 0.63;
+// Siyah tuşlar iki beyaz tuşun tam ortasında durmaz: C#/D# ve F#/A# hafif dışa kayar.
+const BLACK_KEY_SHIFT = { 1: -0.12, 3: 0.12, 6: -0.14, 8: 0, 10: 0.14 };
+
+const LEAD_IN = 2;                // şarkı başında ilk notadan önceki boşluk (sn)
+const TAIL = 2;                   // son notadan sonraki boşluk (sn)
+const SKIP_SECONDS = 10;          // geri / ileri düğmelerinin atladığı süre
+const COUNTDOWN_FROM = 3;         // oynat'a basınca 3, 2, 1
+const TARGET_FALL_SPEED = 230;    // hedef düşme hızı (CSS piksel / sn)
+const MIN_LOOKAHEAD = 1.5;        // ekranda en az kaç saniye ilerisi görünsün
+const MAX_LOOKAHEAD = 3.2;        // en çok kaç saniye
+
+// Adım 3: çalışma ayarları
+const RATE_MIN = 25;              // hız, yüzde
+const RATE_MAX = 150;
+const RATE_STEP = 5;              // kaydırıcının adımı
+const RATE_PRESETS = [25, 50, 75, 100, 125, 150];
+const MIN_LOOP = 1;               // A ile B arasındaki en kısa süre (şarkı saniyesi)
+const MUTED_ALPHA = 0.2;          // seçilmeyen elin notalarının görünürlüğü
+const HANDS_BOTH = 'both';
+const HAND_LABELS = { both: 'İki el', right: 'Sağ el', left: 'Sol el' };
+
+
+/* ---------------------------------------------------------------------
+   2) Şarkı veri modeli
+
+   Şarkı formatı (örnek parça da, ileride MIDI'den gelen veri de bu):
+     {
+       title: 'İsteğe bağlı ad',
+       notes: [ { midi: 64, time: 0.0, duration: 0.41, hand: 'right' }, ... ]
+     }
+     midi     : nota numarası (21–108), 60 = orta Do
+     time     : başlangıç zamanı, saniye
+     duration : süre, saniye
+     hand     : 'right' ya da 'left'
+   --------------------------------------------------------------------- */
+
+const HAND_RIGHT = 'right';
+const HAND_LEFT = 'left';
+
+function handByPitch(midi) {
+  return midi >= MIDDLE_C ? HAND_RIGHT : HAND_LEFT;
+}
+
+/**
+ * El atama kuralı — kural yalnızca burada.
+ *   tracks: [ [ {midi, time, duration}, ... ], ... ]  (MIDI track'leri)
+ *   - Nota içeren birden fazla track varsa: ilk track sağ el, ikincisi sol el.
+ *     (Üçüncü ve sonraki track'ler için perde kuralı kullanılır.)
+ *   - Nota içeren tek track varsa: MIDI 60 ve üstü sağ el, altı sol el.
+ * Dönüş: hand alanı doldurulmuş düz nota listesi.
+ */
+function assignHands(tracks) {
+  const withNotes = tracks.filter(function (track) { return track && track.length > 0; });
+  const notes = [];
+
+  withNotes.forEach(function (track, trackIndex) {
+    track.forEach(function (n) {
+      let hand;
+      if (withNotes.length >= 2 && trackIndex === 0) hand = HAND_RIGHT;
+      else if (withNotes.length >= 2 && trackIndex === 1) hand = HAND_LEFT;
+      else hand = handByPitch(n.midi);
+      notes.push({ midi: n.midi, time: n.time, duration: n.duration, hand: hand });
+    });
+  });
+
+  return notes;
+}
+
+/** Track listesinden şarkı nesnesi kurar (ileride MIDI okuyucu da bunu kullanacak). */
+function songFromTracks(tracks, title) {
+  return { title: title || '', notes: assignHands(tracks) };
+}
+
+const HAND_REACH = 12;        // yarım ton: bir elin tutarken rahat yetiştiği aralık (oktav)
+const SAME_MOMENT = 0.06;     // sn: bu kadar yakın başlayan notalar birlikte basılır
+const GRACE_MIN = 0.045;     // sn: bundan yakın başlayan yan yana iki nota birlikte basılmış sayılır
+const RELEASE_GAP = 0.12;     // sn: el sıçramadan bu kadar önce tuşu bırakır
+const CHORD_END_SLACK = 0.15; // sn: akor notalarının bitişi bu kadar farklıysa eşitlenir
+const MIN_PRESS = 0.12;       // sn: en kısa görünen basış
+
+/**
+ * Tuşun basılı GÖRÜNDÜĞÜ süre (press). Pedal bası uzatırken el akora sıçrar:
+ * ses sürer (duration) ama tuş bırakılmıştır. Aynı el sonradan bir oktavdan
+ * uzak bir notaya basıyorsa tuş ondan hemen önce bırakılmış çizilir. Bitişik
+ * tuşa (1-2 yarım ton) geçince de önceki tuş bırakılmış sayılır.
+ * notes zamana göre sıralı olmalı.
+ */
+function computePresses(notes) {
+  notes.forEach(function (n, i) {
+    n.press = n.duration;
+    for (let j = i + 1; j < notes.length && notes[j].time < n.time + n.duration; j++) {
+      const m = notes[j];
+      if (m.hand !== n.hand) continue;
+      const step = Math.abs(m.midi - n.midi);
+      if ((step === 1 || step === 2) && m.time - n.time > GRACE_MIN) {
+        n.press = m.time - n.time;      // süs notası ya da yan tuşa geçiş: parmak kalkar, pedal uzatır
+        break;
+      }
+      if (m.time - n.time <= SAME_MOMENT) continue;
+      if (Math.abs(m.midi - n.midi) > HAND_REACH) {
+        n.press = Math.min(n.duration, Math.max(MIN_PRESS, m.time - n.time - RELEASE_GAP));
+        break;
+      }
+    }
+  });
+  // Birlikte basılıp neredeyse birlikte biten akor notaları aynı anda bırakılmış çizilir
+  notes.forEach(function (n, i) {
+    for (let j = i + 1; j < notes.length && notes[j].time - n.time <= GRACE_MIN; j++) {
+      const m = notes[j];
+      if (m.hand !== n.hand) continue;
+      const a = n.time + n.press, b = m.time + m.press;
+      if (Math.abs(a - b) > CHORD_END_SLACK) continue;
+      const end = Math.min(a, b);
+      n.press = end - n.time;
+      m.press = end - m.time;
+    }
+  });
+}
+
+/**
+ * Şarkıyı çizime hazırlar: geçersiz notaları ayıklar, zamana göre sıralar,
+ * aralık ve süre bilgilerini bir kez hesaplar. Ham şarkı nesnesine dokunmaz.
+ */
+function prepareSong(song) {
+  const notes = song.notes
+    .filter(function (n) {
+      return n.midi >= MIDI_LOWEST && n.midi <= MIDI_HIGHEST && n.duration > 0 && n.time >= 0;
+    })
+    .map(function (n) {
+      return {
+        midi: n.midi,
+        time: n.time,
+        duration: n.duration,
+        hand: n.hand === HAND_LEFT ? HAND_LEFT : HAND_RIGHT,
+        isBlack: isBlackKey(n.midi)
+      };
+    })
+    .sort(function (a, b) { return a.time - b.time || a.midi - b.midi; });
+
+  computePresses(notes);
+
+  let lowest = Infinity, highest = -Infinity, endTime = 0, maxDuration = 0;
+  notes.forEach(function (n) {
+    if (n.midi < lowest) lowest = n.midi;
+    if (n.midi > highest) highest = n.midi;
+    if (n.time + n.duration > endTime) endTime = n.time + n.duration;
+    if (n.duration > maxDuration) maxDuration = n.duration;
+  });
+
+  return {
+    title: song.title || '',
+    notes: notes,
+    lowest: notes.length ? lowest : MIDDLE_C - 12,
+    highest: notes.length ? highest : MIDDLE_C + 12,
+    endTime: endTime,
+    maxDuration: maxDuration
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   3) Örnek parça: Neşeye Övgü — L. v. Beethoven (telif hakkı yok)
+   Sağ el melodi, sol el bas + akor ("pom-pa"). Do majör, ~29 saniye.
+   İki track olarak kurulur, el ataması assignHands ile yapılır.
+   --------------------------------------------------------------------- */
+
+function buildSampleSong() {
+  const BPM = 132;
+  const BEAT = 60 / BPM;
+
+  // [midi, vuruş] — 16 ölçü, her ölçü 4 vuruş
+  const phraseA = [
+    [64, 1], [64, 1], [65, 1], [67, 1],
+    [67, 1], [65, 1], [64, 1], [62, 1],
+    [60, 1], [60, 1], [62, 1], [64, 1]
+  ];
+  const melody = []
+    .concat(phraseA, [[64, 1.5], [62, 0.5], [62, 2]])                 // 1–4
+    .concat(phraseA, [[62, 1.5], [60, 0.5], [60, 2]])                 // 5–8
+    .concat([
+      [62, 1], [62, 1], [64, 1], [60, 1],                             // 9–12
+      [62, 1], [64, 0.5], [65, 0.5], [64, 1], [60, 1],
+      [62, 1], [64, 0.5], [65, 0.5], [64, 1], [62, 1],
+      [60, 1], [62, 1], [55, 2]
+    ])
+    .concat(phraseA, [[62, 1.5], [60, 0.5], [60, 2]]);                // 13–16
+
+  // Her ölçünün akoru; iki harf = ölçünün iki yarısı ayrı akor
+  const harmony = ['C', 'G', 'C', 'G', 'C', 'G', 'C', 'GC',
+                   'GC', 'GC', 'G', 'CG', 'C', 'G', 'C', 'GC'];
+  const chords = {
+    C: { root: 48, upper: [52, 55] },      // Do3 | Mi3 Sol3
+    G: { root: 43, upper: [47, 50, 53] }   // Sol2 | Si2 Re3 Fa3
+  };
+
+  const rightTrack = [];
+  let beat = 0;
+  melody.forEach(function (step) {
+    rightTrack.push({ midi: step[0], time: beat * BEAT, duration: step[1] * BEAT * 0.9 });
+    beat += step[1];
+  });
+
+  const leftTrack = [];
+  harmony.forEach(function (bar, barIndex) {
+    const halves = bar.length === 1 ? [bar, bar] : [bar[0], bar[1]];
+    halves.forEach(function (name, half) {
+      const chord = chords[name];
+      const start = (barIndex * 4 + half * 2) * BEAT;
+      leftTrack.push({ midi: chord.root, time: start, duration: BEAT * 0.85 });
+      chord.upper.forEach(function (midi) {
+        leftTrack.push({ midi: midi, time: start + BEAT, duration: BEAT * 0.85 });
+      });
+    });
+  });
+
+  return songFromTracks([rightTrack, leftTrack], 'Neşeye Övgü · Beethoven');
+}
+
+
+/* ---------------------------------------------------------------------
+   4) Ses motoru ve zaman kaynağı
+
+   4a) createAudioEngine(): Salamander Grand Piano örnekleriyle küçük bir
+       Web Audio örnekleyici. Örnekler jsdelivr'deki npm paketinden gelir
+       (her 3 yarım tonda bir kayıt; aradaki notalar playbackRate ile
+       en yakın kayıttan kaydırılır). Yüklenemezse basit sentez devreye girer.
+   4b) createClock(engine): şarkı zamanı AudioContext saatinden hesaplanır.
+       Çizim, kulağa o anda gelen sesin zamanını (çıkış zaman damgası) okur;
+       notalar ise AudioContext saatine göre önceden planlanır. İkisi aynı
+       saatten türediği için ses ile görüntü kaymaz.
+   4c) createScheduler(clock, engine, song): notaları birkaç yüz ms önceden
+       planlar; oynat/duraklat/atla olunca planlananları susturur.
+   --------------------------------------------------------------------- */
+
+const SAMPLE_BASE_URL = 'https://cdn.jsdelivr.net/npm/@audio-samples/piano-mp3-velocity8@1.0.5/audio/';
+// Yayında (claude.ai artifact) başka sitelere fetch engelli: birlestir.py bunu 'sesler/' yapar
+// ve örnekleri sayfanın kendi dosyaları olarak sesler/<midi>.mp3 adıyla koyar. Boşsa jsdelivr kullanılır.
+const SAMPLE_LOCAL_BASE = 'sesler/';
+const SAMPLE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SAMPLE_FIRST = 21;          // A0; kayıtlar A0'dan C8'e her 3 yarım tonda bir
+const SAMPLE_STEP = 3;
+
+const START_DELAY = 0.06;         // oynat/atla sonrası ilk notaya kadar pay (sn)
+const SCHEDULE_AHEAD = 1.2;       // ne kadar ilerisi önceden planlanır (sn)
+const SCHEDULE_INTERVAL = 40;     // planlayıcı kaç ms'de bir çalışır
+const RELEASE_TIME = 0.1;         // nota bitince sesin sönme sabiti (sn)
+const KILL_TIME = 0.012;          // duraklat/atla'da sesin kesilme sabiti (sn)
+const HAND_GAIN = { right: 0.95, left: 0.62 };  // melodi öne çıksın
+
+function sampleMidiFor(midi) {
+  const i = Math.round((midi - SAMPLE_FIRST) / SAMPLE_STEP);
+  return SAMPLE_FIRST + Math.max(0, Math.min(29, i)) * SAMPLE_STEP;
+}
+
+function sampleUrl(sampleMidi) {
+  if (SAMPLE_LOCAL_BASE) return SAMPLE_LOCAL_BASE + sampleMidi + '.mp3';
+  const name = SAMPLE_NAMES[sampleMidi % 12] + (Math.floor(sampleMidi / 12) - 1) + 'v8.mp3';
+  return SAMPLE_BASE_URL + encodeURIComponent(name);   // '#' → %23
+}
+
+// Eski Safari'de decodeAudioData yalnız geri çağırma (callback) ile çalışır
+function decodeAudio(ctx, data) {
+  return new Promise(function (resolve, reject) {
+    const p = ctx.decodeAudioData(data, resolve, reject);
+    if (p && p.catch) p.catch(reject);
+  });
+}
+
+// Vuruş anı: ilk 1,5 sn'nin tepesinin %20'sine ilk ulaşılan yer. Baştaki sessizliği,
+// MP3 dolgusunu ve tuş mekaniğinin hafif hışırtısını atlar. Sabit bir eşik (0,003)
+// tarayıcının MP3 çözücüsüne göre çok erken bir yeri vuruş sanabiliyordu.
+const ONSET_WINDOW = 1.5;   // sn
+function findOnset(buffer) {
+  const data = buffer.getChannelData(0);
+  const limit = Math.min(data.length, Math.round(buffer.sampleRate * ONSET_WINDOW));
+  let peak = 0;
+  for (let i = 0; i < limit; i++) peak = Math.max(peak, Math.abs(data[i]));
+  if (peak === 0) return 0;
+  for (let i = 0; i < limit; i++) {
+    if (Math.abs(data[i]) >= peak * 0.2) return Math.max(0, i / buffer.sampleRate - 0.003);
+  }
+  return 0;
+}
+
+function createAudioEngine() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx;
+  try { ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { ctx = new AC(); }
+
+  // iOS 17+: sessiz moddayken de çalsın (desteklemeyen cihazda etkisi yok)
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* yok say */ }
+
+  const master = ctx.createGain();
+  master.gain.value = 0.8;
+  const limiter = ctx.createDynamicsCompressor();   // akorlarda patlamayı önler
+  limiter.threshold.value = -10;
+  limiter.knee.value = 6;
+  limiter.ratio.value = 8;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.2;
+  master.connect(limiter);
+  limiter.connect(ctx.destination);
+
+  const samples = {};       // sampleMidi -> { buffer, onset }
+  let voices = [];
+  let useSynth = false;     // örnekler yüklenemezse son çare
+  let unlocked = false;
+
+  function loadSample(sampleMidi) {
+    if (samples[sampleMidi]) return Promise.resolve();
+    return fetch(sampleUrl(sampleMidi))
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then(function (data) { return decodeAudio(ctx, data); })
+      .then(function (buffer) { samples[sampleMidi] = { buffer: buffer, onset: findOnset(buffer) }; });
+  }
+
+  /** Şarkıdaki notalar için gereken kayıtları indirir. onProgress(yüklenen, toplam). */
+  function loadForNotes(notes, onProgress) {
+    const needed = {};
+    notes.forEach(function (n) { needed[sampleMidiFor(n.midi)] = true; });
+    const list = Object.keys(needed).map(Number);
+    let done = 0;
+    if (onProgress) onProgress(0, list.length);
+    return Promise.all(list.map(function (m) {
+      return loadSample(m).then(function () {
+        done++;
+        if (onProgress) onProgress(done, list.length);
+      });
+    })).then(function () {
+      useSynth = false;
+      return 'samples';
+    }, function (err) {
+      console.warn('Piyano örnekleri yüklenemedi, sentez kullanılacak:', err);
+      useSynth = true;
+      return 'synth';
+    });
+  }
+
+  // start: sesin başladığı AudioContext zamanı; tag: el ('right' / 'left')
+  function addVoice(source, kill, stopAt, start, tag) {
+    const voice = { source: source, kill: kill, start: start, tag: tag };
+    voices.push(voice);
+    source.onended = function () {
+      const i = voices.indexOf(voice);
+      if (i >= 0) voices.splice(i, 1);
+      try { kill.disconnect(); } catch (e) { /* yok say */ }
+    };
+    source.stop(stopAt);
+  }
+
+  function playSample(midi, when, duration, gain, tag) {
+    const s = samples[sampleMidiFor(midi)];
+    if (!s) return playSynth(midi, when, duration, gain, tag);
+    const src = ctx.createBufferSource();
+    src.buffer = s.buffer;
+    src.playbackRate.value = Math.pow(2, (midi - sampleMidiFor(midi)) / 12);
+    const env = ctx.createGain();
+    const kill = ctx.createGain();           // yalnızca stopAll bunu otomatikleştirir
+    const end = when + duration;
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(gain, when + 0.002);   // vuruşun dibinden başlarken çıtlamasın
+    env.gain.setTargetAtTime(0, end, RELEASE_TIME);
+    src.connect(env);
+    env.connect(kill);
+    kill.connect(master);
+    src.start(when, s.onset);
+    addVoice(src, kill, end + RELEASE_TIME * 8, when, tag);
+  }
+
+  function playSynth(midi, when, duration, gain, tag) {
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    const env = ctx.createGain();
+    const kill = ctx.createGain();
+    const end = when + duration;
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(gain * 0.4, when + 0.005);
+    env.gain.setTargetAtTime(gain * 0.12, when + 0.005, 0.35);
+    env.gain.setTargetAtTime(0, end, RELEASE_TIME);
+    osc.connect(env);
+    env.connect(kill);
+    kill.connect(master);
+    osc.start(when);
+    addVoice(osc, kill, end + RELEASE_TIME * 8, when, tag);
+  }
+
+  /** Notayı AudioContext zamanı `when`'de başlatıp `duration` sn sonra bırakır. */
+  function playNote(midi, when, duration, gain, tag) {
+    if (useSynth) playSynth(midi, when, duration, gain, tag);
+    else playSample(midi, when, duration, gain, tag);
+  }
+
+  // Henüz başlamamış ses anında susar (hiç duyulmaz); çalan ses kısa sürede söner.
+  function silence(v, now) {
+    const future = v.start > now + 0.001;
+    try {
+      v.kill.gain.cancelScheduledValues(now);
+      if (future) {
+        v.kill.gain.setValueAtTime(0, now);
+      } else {
+        v.kill.gain.setValueAtTime(1, now);
+        v.kill.gain.setTargetAtTime(0, now, KILL_TIME);
+      }
+    } catch (e) { /* yok say */ }
+    try { v.source.stop(future ? now : now + KILL_TIME * 8); } catch (e) { /* eski Safari ikinci stop'ta hata verir; kill gain zaten 0 */ }
+  }
+
+  /** Koşulu sağlayan sesleri susturur, gerisine dokunmaz. pred(voice) → true/false */
+  function stopWhere(pred) {
+    const now = ctx.currentTime;
+    const keep = [];
+    voices.forEach(function (v) {
+      if (pred(v)) silence(v, now);
+      else keep.push(v);
+    });
+    voices = keep;
+  }
+
+  /** Çalan ve planlanmış bütün sesleri hemen susturur (askıda ses kalmaz). */
+  function stopAll() {
+    stopWhere(function () { return true; });
+  }
+
+  /**
+   * iOS'ta ses yalnızca bir dokunuşun içinde açılabilir: ilk dokunuşta
+   * çağrılır; context'i başlatır ve sessiz kısa bir ses çalar.
+   */
+  function unlock() {
+    if (ctx.state !== 'running' && ctx.resume) ctx.resume();
+    if (unlocked) return;
+    unlocked = true;
+    const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+    const s = ctx.createBufferSource();
+    s.buffer = b;
+    s.connect(ctx.destination);
+    s.start(0);
+  }
+
+  // Kulağa şu anda gelen sesin AudioContext zamanı. ctx.currentTime parça parça
+  // ilerler ve çıkış gecikmesini içermez; çıkış zaman damgası ikisini de çözer.
+  // userDelay: Bluetooth gecikmesini iOS bildirmeyebilir; kullanıcının ayarladığı ek pay (sn).
+  let lastCtx = -1, lastPerf = 0, lastAudible = 0, userDelay = 0;
+  function setUserDelay(sec) {
+    userDelay = sec;
+    lastAudible = 0;
+  }
+  function audibleTime() {
+    const cur = ctx.currentTime;
+    if (ctx.state !== 'running') return cur;
+    const perfNow = performance.now();
+    let t = -1;
+    if (ctx.getOutputTimestamp) {
+      const ts = ctx.getOutputTimestamp();
+      if (ts && ts.performanceTime > 0) {
+        const est = ts.contextTime + (perfNow - ts.performanceTime) / 1000;
+        if (Math.abs(est - cur) < 0.5) t = est;     // tuhaf değerlere karşı (bazı Safari'ler)
+      }
+    }
+    if (cur !== lastCtx) { lastCtx = cur; lastPerf = perfNow; }
+    const smooth = cur + Math.min(0.1, (perfNow - lastPerf) / 1000);
+    const reported = smooth - (ctx.outputLatency || 0);
+    // Zaman damgası gecikmenin tamamını içermiyorsa (fark belirginse) bildirilen gecikmeye uy
+    if (t < 0 || t - reported > 0.06) t = reported;
+    // Kullanıcının payı toplam gecikmedir. Safari gecikmeyi sonradan kendisi de bildirirse
+    // iki kez sayılmasın: hangisi büyükse o geçerli.
+    t = Math.min(t, smooth - userDelay);
+    if (t < lastAudible && lastAudible - t < 0.05) t = lastAudible;   // geri gitmesin
+    lastAudible = t;
+    return t;
+  }
+
+  return {
+    context: ctx,
+    loadForNotes: loadForNotes,
+    playNote: playNote,
+    stopAll: stopAll,
+    stopWhere: stopWhere,
+    unlock: unlock,
+    audibleTime: audibleTime,
+    setUserDelay: setUserDelay,
+    /** Hiç gecikme düşülmemiş, pürüzsüz ses saati (ölçüm toplam gecikmeyi bulsun diye). */
+    rawAudibleTime: function () {
+      audibleTime();
+      return ctx.currentTime + (ctx.state === 'running' ? Math.min(0.1, (performance.now() - lastPerf) / 1000) : 0);
+    },
+    // Ölçüm sesi: şarkıyla aynı yoldan, gerçek piyano kaydıyla
+    playClick: function (when) {
+      const midi = [72, 69, 75, 66, 60].filter(function (m) { return samples[sampleMidiFor(m)]; })[0] || 72;
+      playNote(midi, when, 0.25, 0.95, 'click');
+    },
+    /** Kayıtların başında atlanan süre (sn): { min, max }. */
+    onsetRange: function () {
+      const v = Object.keys(samples).map(function (k) { return samples[k].onset; });
+      return v.length ? { min: Math.min.apply(null, v), max: Math.max.apply(null, v) } : null;
+    },
+    stats: { notes: 0, late: 0, maxLate: 0 },
+    get usingSynth() { return useSynth; },
+    get activeVoices() { return voices.length; }
+  };
+}
+
+/**
+ * Şarkı saati. Arayüz Adım 1'deki ile aynı: currentTime, playing,
+ * play(), pause(), seek(t), setLoop(start, end). Ek olarak planlayıcı için
+ * onChange(fn), positionAt(ctxTime), contextTimeAt(pos), loop, rate, setRate(r).
+ *
+ * "pos" döngü açılmamış (sürekli artan) şarkı zamanıdır; currentTime ise
+ * döngüye göre sarılmış halidir. Her zaman ŞARKININ kendi zamanıdır
+ * (hız %50 iken 10 sn'lik bölüm 20 sn sürer ama çubukta yine 10 sn görünür).
+ *
+ * onChange(fn) dinleyicileri bir tür alır:
+ *   'hard' → konum atladı (oynat, duraklat, atla): planlanan her ses susar.
+ *   'soft' → akış kesintisiz sürüyor (hız ya da döngü değişti): yalnız henüz
+ *            başlamamış sesler yeniden planlanır, çalan notalar doğal söner.
+ */
+function createClock(engine) {
+  const listeners = [];
+  let playing = false;
+  let anchorPos = 0;    // son play/seek anındaki şarkı zamanı (sn)
+  let anchorCtx = 0;    // o zamanın çalacağı AudioContext zamanı
+  let rate = 1;         // song = anchorPos + Δctx * rate
+  let loop = null;      // { start, end } ya da null
+  let past = [];        // yumuşak değişiklikten önceki akışlar: ses gecikmesi kadar geriden gelen görüntü bunları okur
+
+  function emit(kind) {
+    listeners.forEach(function (fn) { fn(kind || 'hard'); });
+  }
+
+  // Çalarken saati "şimdi"ye sabitler: bundan sonraki değişiklik (hız, döngü)
+  // bu andan itibaren geçerli olur, o ana kadar olan akış bozulmaz.
+  function reanchor() {
+    const now = engine.context.currentTime;
+    if (now > anchorCtx) {
+      past = past.filter(function (p) { return p.until > now - 3; });
+      past.push({ until: now, pos: anchorPos, ctx: anchorCtx, rate: rate });
+      anchorPos = positionAt(now);
+      anchorCtx = now;
+    }
+    anchorPos = wrap(anchorPos);
+  }
+
+  function positionAt(ctxTime) {
+    if (playing && ctxTime < anchorCtx) {
+      for (let i = 0; i < past.length; i++) {
+        const p = past[i];
+        if (ctxTime < p.until) return p.pos + Math.max(0, ctxTime - p.ctx) * p.rate;
+      }
+    }
+    return playing ? anchorPos + Math.max(0, ctxTime - anchorCtx) * rate : anchorPos;
+  }
+
+  function contextTimeAt(pos) {
+    return anchorCtx + (pos - anchorPos) / rate;
+  }
+
+  function wrap(pos) {
+    if (!loop || pos < loop.end) return pos;
+    return loop.start + ((pos - loop.start) % (loop.end - loop.start));
+  }
+
+  function currentTime() {
+    return wrap(positionAt(engine.audibleTime()));
+  }
+
+  return {
+    get currentTime() { return currentTime(); },
+    get playing() { return playing; },
+    get rate() { return rate; },
+    get loop() { return loop; },
+    play: function () {
+      if (playing) return;
+      past = [];
+      anchorCtx = engine.context.currentTime + START_DELAY;
+      playing = true;
+      emit('hard');
+    },
+    pause: function () {
+      if (!playing) return;
+      anchorPos = currentTime();      // kulağa en son gelen an
+      playing = false;
+      past = [];
+      emit('hard');
+    },
+    seek: function (time) {
+      if (loop && time >= loop.end) time = loop.start;   // döngü açıkken B'nin ötesi = A
+      past = [];
+      anchorPos = time;
+      anchorCtx = engine.context.currentTime + START_DELAY;
+      emit('hard');
+    },
+    /** Hız (1 = normal). Çalarken değiştirilebilir; perde değişmez, sadece zamanlama. */
+    setRate: function (r) {
+      r = clamp(r, RATE_MIN / 100, RATE_MAX / 100);
+      if (r === rate) return;
+      if (playing) reanchor();
+      rate = r;
+      emit('soft');
+    },
+    /** start/end null ya da end <= start → döngü kapalı. */
+    setLoop: function (start, end) {
+      const next = (start !== null && start !== undefined && end !== null && end !== undefined && end > start)
+        ? { start: start, end: end } : null;
+      if (playing) reanchor();
+      else anchorPos = wrap(anchorPos);
+      loop = next;
+      let kind = 'soft';
+      // Şu anki konum yeni döngünün sonunu geçmişse A'ya atla (bu bir sıçrama)
+      if (loop && anchorPos >= loop.end) {
+        anchorPos = loop.start;
+        if (playing) {
+          anchorCtx = engine.context.currentTime + START_DELAY;
+          past = [];
+          kind = 'hard';
+        }
+      }
+      emit(kind);
+    },
+    onChange: function (fn) { listeners.push(fn); },
+    positionAt: positionAt,
+    contextTimeAt: contextTimeAt
+  };
+}
+
+/**
+ * Notaları önceden planlar. pos (döngü açılmamış zaman) aralığını döngü
+ * sınırlarında parçalara böler; her parçadaki notayı kendi AudioContext
+ * zamanında başlatır.
+ */
+function createScheduler(clock, engine, initialSong, practice) {
+  let song = initialSong;
+  let nextPos = null;   // bu konumdan önceki notalar planlandı
+
+  function forEachSegment(from, to, fn) {
+    const loop = clock.loop;
+    let cur = from;
+    while (cur < to) {
+      let k = 0, segEnd = Infinity;
+      if (loop) {
+        const len = loop.end - loop.start;
+        k = cur < loop.end ? 0 : Math.floor((cur - loop.start) / len);
+        segEnd = loop.end + k * len;
+      }
+      const stop = Math.min(to, segEnd);
+      const shift = k * (loop ? loop.end - loop.start : 0);
+      fn(cur - shift, stop - shift, shift);
+      cur = stop;
+    }
+  }
+
+  function tick() {
+    if (!clock.playing || nextPos === null) return;
+    const ctx = engine.context;
+    if (ctx.state !== 'running') return;
+    const horizon = clock.positionAt(ctx.currentTime + SCHEDULE_AHEAD);
+    if (horizon <= nextPos) return;
+
+    const notes = song.notes;
+    forEachSegment(nextPos, horizon, function (from, to, shift) {
+      for (let i = firstNoteAtOrAfter(notes, from); i < notes.length && notes[i].time < to; i++) {
+        const n = notes[i];
+        if (!practice.isAudible(n.hand)) continue;          // seçilmeyen el sessiz
+        const due = clock.contextTimeAt(n.time + shift);
+        const when = Math.max(ctx.currentTime, due);
+        engine.stats.notes++;
+        if (when - due > 0.02) {
+          engine.stats.late++;
+          engine.stats.maxLate = Math.max(engine.stats.maxLate, when - due);
+        }
+        engine.playNote(n.midi, when, n.duration / clock.rate, HAND_GAIN[n.hand], n.hand);
+      }
+    });
+    nextPos = horizon;
+  }
+
+  // Akışı kesmeden yeniden planla: yalnız henüz başlamamış sesler (ve
+  // extraStop'un seçtikleri) susar, "şimdi"den sonrası yeniden planlanır.
+  function replanFromNow(extraStop) {
+    if (!clock.playing || nextPos === null) return;
+    const now = engine.context.currentTime;
+    engine.stopWhere(function (v) { return v.start > now || (extraStop ? extraStop(v) : false); });
+    nextPos = clock.positionAt(now);
+    tick();
+  }
+
+  clock.onChange(function (kind) {
+    if (kind === 'soft' && clock.playing && nextPos !== null) {
+      replanFromNow(null);
+      return;
+    }
+    engine.stopAll();
+    nextPos = clock.playing ? clock.positionAt(-Infinity) : null;   // = anchorPos
+    tick();
+  });
+
+  setInterval(tick, SCHEDULE_INTERVAL);
+  return {
+    tick: tick,
+    /** Şarkı değişince: eski şarkının planlanmış ve çalan sesleri susar. */
+    setSong: function (s) {
+      engine.stopAll();
+      song = s;
+      nextPos = clock.playing ? clock.positionAt(engine.context.currentTime) : null;
+    },
+    /** El seçimi değişince: susturulan elin çalan notaları da söner. */
+    refreshHands: function () {
+      replanFromNow(function (v) { return !practice.isAudible(v.tag); });
+    }
+  };
+}
+
+/** El seçimi durumu: 'both' | 'right' | 'left'. Planlayıcı ve çizim buradan okur. */
+function createPracticeState() {
+  return {
+    hands: HANDS_BOTH,
+    isAudible: function (hand) { return this.hands === HANDS_BOTH || this.hands === hand; }
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   5) Klavye geometrisi
+   --------------------------------------------------------------------- */
+
+function isBlackKey(midi) {
+  const pc = ((midi % 12) + 12) % 12;
+  return pc === 1 || pc === 3 || pc === 6 || pc === 8 || pc === 10;
+}
+
+function countWhiteKeys(lo, hi) {
+  let count = 0;
+  for (let m = lo; m <= hi; m++) if (!isBlackKey(m)) count++;
+  return count;
+}
+
+/**
+ * Görünen tuş aralığı: şarkının en düşük/yüksek notası + pay,
+ * beyaz tuşla başlar ve biter, 88 tuşun dışına taşmaz.
+ */
+function computeVisibleRange(lowest, highest) {
+  let lo = Math.max(MIDI_LOWEST, lowest - RANGE_PADDING);
+  let hi = Math.min(MIDI_HIGHEST, highest + RANGE_PADDING);
+  while (isBlackKey(lo)) lo--;   // A0 ve C8 beyaz olduğu için sınır aşılmaz
+  while (isBlackKey(hi)) hi++;
+
+  // Çok dar parçalarda iki yana dengeli genişlet
+  while (countWhiteKeys(lo, hi) < MIN_WHITE_KEYS && (lo > MIDI_LOWEST || hi < MIDI_HIGHEST)) {
+    if (lo > MIDI_LOWEST) { lo--; while (isBlackKey(lo)) lo--; }
+    if (countWhiteKeys(lo, hi) < MIN_WHITE_KEYS && hi < MIDI_HIGHEST) { hi++; while (isBlackKey(hi)) hi++; }
+  }
+  return { lo: lo, hi: hi };
+}
+
+/**
+ * Tuş konumları (CSS piksel). Notalar da aynı x/genişlik değerlerini
+ * kullandığı için tuşlarla birebir hizalı düşer.
+ */
+function buildKeyboardLayout(range, width) {
+  const whites = [];
+  for (let m = range.lo; m <= range.hi; m++) if (!isBlackKey(m)) whites.push(m);
+  const whiteW = width / whites.length;
+
+  const keys = {};
+  const whiteKeys = [];
+  const blackKeys = [];
+
+  whites.forEach(function (midi, i) {
+    const key = { midi: midi, x: i * whiteW, w: whiteW, isBlack: false };
+    keys[midi] = key;
+    whiteKeys.push(key);
+  });
+
+  for (let m = range.lo; m <= range.hi; m++) {
+    if (!isBlackKey(m)) continue;
+    const leftWhite = keys[m - 1];               // siyahın solundaki beyaz tuş
+    const w = whiteW * BLACK_KEY_WIDTH;
+    const center = leftWhite.x + whiteW + BLACK_KEY_SHIFT[m % 12] * whiteW;
+    const key = { midi: m, x: center - w / 2, w: w, isBlack: true };
+    keys[m] = key;
+    blackKeys.push(key);
+  }
+
+  return { range: range, whiteW: whiteW, keys: keys, whiteKeys: whiteKeys, blackKeys: blackKeys };
+}
+
+
+/* ---------------------------------------------------------------------
+   6) Çizim
+   --------------------------------------------------------------------- */
+
+// Yuvarlak köşeli dikdörtgen yolu (eski Safari'de ctx.roundRect yok)
+function roundRectPath(ctx, x, y, w, h, rTop, rBottom) {
+  rTop = Math.max(0, Math.min(rTop, w / 2, h / 2));
+  rBottom = Math.max(0, Math.min(rBottom, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rTop, y);
+  ctx.lineTo(x + w - rTop, y);
+  ctx.arcTo(x + w, y, x + w, y + rTop, rTop);
+  ctx.lineTo(x + w, y + h - rBottom);
+  ctx.arcTo(x + w, y + h, x + w - rBottom, y + h, rBottom);
+  ctx.lineTo(x + rBottom, y + h);
+  ctx.arcTo(x, y + h, x, y + h - rBottom, rBottom);
+  ctx.lineTo(x, y + rTop);
+  ctx.arcTo(x, y, x + rTop, y, rTop);
+  ctx.closePath();
+}
+
+// Zamanı t'den büyük/eşit ilk notanın sırası (notalar zamana göre sıralı)
+function firstNoteAtOrAfter(notes, t) {
+  let lo = 0, hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (notes[mid].time < t) lo = mid + 1; else hi = mid;
+  }
+  return lo;
+}
+
+function createRenderer(canvas, initialSong, clock, practice) {
+  const ctx = canvas.getContext('2d');
+  let song = initialSong;
+  let range = computeVisibleRange(song.lowest, song.highest);
+
+  // resize() ile hesaplanan ölçüler
+  let W = 0, H = 0, dpr = 1;
+  let layout = null;
+  let kbTop = 0, kbH = 0, blackH = 0;
+  let pps = 0, lookahead = 2;
+  let bgGradient, topFade, whiteKeyGradient, blackKeyGradient, keyShade;
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // bundan sonra her şey CSS pikseliyle
+
+    layout = buildKeyboardLayout(range, W);
+
+    // Klavye yüksekliği: beyaz tuşun gerçek boy/en oranına yakın,
+    // ama ekranın çok küçük ya da çok büyük bir kısmını kaplamasın.
+    kbH = Math.round(Math.min(Math.max(layout.whiteW * 5.2, H * 0.13), H * 0.3));
+    kbTop = H - kbH;
+    blackH = kbH * BLACK_KEY_LENGTH;
+
+    // Düşme alanının yüksekliğine göre kaç saniye ilerisi görünecek
+    lookahead = Math.min(MAX_LOOKAHEAD, Math.max(MIN_LOOKAHEAD, kbTop / TARGET_FALL_SPEED));
+    pps = kbTop / lookahead;
+
+    bgGradient = ctx.createLinearGradient(0, 0, 0, kbTop);
+    bgGradient.addColorStop(0, THEME.bgTop);
+    bgGradient.addColorStop(1, THEME.bgBottom);
+
+    topFade = ctx.createLinearGradient(0, 0, 0, 44);
+    topFade.addColorStop(0, 'rgba(13, 15, 15, 0.95)');
+    topFade.addColorStop(1, 'rgba(13, 15, 15, 0)');
+
+    whiteKeyGradient = ctx.createLinearGradient(0, kbTop, 0, H);
+    whiteKeyGradient.addColorStop(0, THEME.whiteKeyTop);
+    whiteKeyGradient.addColorStop(1, THEME.whiteKeyBottom);
+
+    blackKeyGradient = ctx.createLinearGradient(0, kbTop, 0, kbTop + blackH);
+    blackKeyGradient.addColorStop(0, THEME.blackKeyTop);
+    blackKeyGradient.addColorStop(1, THEME.blackKeyBottom);
+
+    keyShade = ctx.createLinearGradient(0, kbTop, 0, H);
+    keyShade.addColorStop(0, 'rgba(0, 0, 0, 0.18)');
+    keyShade.addColorStop(0.25, 'rgba(0, 0, 0, 0)');
+    keyShade.addColorStop(1, 'rgba(0, 0, 0, 0.12)');
+  }
+
+  function drawBackground() {
+    ctx.fillStyle = bgGradient;
+    ctx.fillRect(0, 0, W, kbTop);
+
+    // Oktav (Do) ve Mi–Fa sınırlarında ince kılavuz çizgiler
+    layout.whiteKeys.forEach(function (key) {
+      const pc = key.midi % 12;
+      if (pc !== 0 && pc !== 5) return;
+      ctx.fillStyle = pc === 0 ? THEME.laneOctave : THEME.laneFE;
+      ctx.fillRect(Math.round(key.x * dpr) / dpr, 0, 1, kbTop);
+    });
+  }
+
+  // time: notanın ekrandaki zamanı (döngüde bir sonraki tura kaydırılmış olabilir)
+  function drawNote(note, time, now, active, muted) {
+    const key = layout.keys[note.midi];
+    if (!key) return;
+
+    const yBottom = kbTop - (time - now) * pps;
+    const yTop = yBottom - note.press * pps;
+    if (yBottom <= 0 || yTop >= kbTop) return;
+
+    const inset = Math.max(1, key.w * (note.isBlack ? 0.06 : 0.1));
+    const x = key.x + inset;
+    const w = key.w - inset * 2;
+    const clipped = yBottom > kbTop;               // klavyeye giren kısım çizilmez
+    const bottom = clipped ? kbTop : yBottom;
+    const h = bottom - yTop;
+    const r = Math.min(6, w * 0.3);
+    const colors = THEME.hands[note.hand];
+
+    if (muted) ctx.globalAlpha = MUTED_ALPHA;   // seçilmeyen el: soluk, parlamasız
+    if (active && !muted) {
+      ctx.shadowColor = colors.base;
+      ctx.shadowBlur = 14;
+    }
+    roundRectPath(ctx, x, yTop, w, h, r, clipped ? 0 : r);
+    ctx.fillStyle = (active && !muted) ? colors.bright : (note.isBlack ? colors.deep : colors.base);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // İnce açık kenar: notalar arka plandan ve birbirinden net ayrılsın
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = (active && !muted) ? 'rgba(255, 255, 255, 0.75)' : 'rgba(255, 255, 255, 0.28)';
+    roundRectPath(ctx, x + 0.5, yTop + 0.5, w - 1, h - 1, r, clipped ? 0 : r);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Çizilecek nota aralıkları: [ilk nota zamanı, son (hariç), ekran kayması].
+   * Döngü açıkken B'den sonrası çizilmez; onun yerine A–B bölümü bir
+   * sonraki tur olarak B'nin üstünden düşmeye devam eder (akış kesintisiz).
+   */
+  function noteRanges(now, from, until) {
+    const loop = clock.loop;
+    if (!loop || now >= loop.end) return [[from, Infinity, 0]];
+    const len = loop.end - loop.start;
+    const ranges = [];
+    if (now < loop.start) {
+      ranges.push([from, loop.end, 0]);              // henüz döngüye girilmedi
+    } else {
+      ranges.push([loop.start, loop.end, 0]);
+      ranges.push([loop.start, loop.end, -len]);    // dönüşten hemen sonra: önceki turun son notaları
+    }
+    for (let k = 1; loop.start + k * len < until && k < 50; k++) {
+      ranges.push([loop.start, loop.end, k * len]);
+    }
+    return ranges;
+  }
+
+  function drawNotes(now, activeKeys) {
+    const notes = song.notes;
+    const from = now - song.maxDuration;
+    const until = now + lookahead;
+    const ranges = noteRanges(now, from, until);
+
+    // Önce beyaz tuş notaları, sonra dar siyah tuş notaları üstte kalsın
+    for (let pass = 0; pass < 2; pass++) {
+      const wantBlack = pass === 1;
+      ranges.forEach(function (r) {
+        const shift = r[2];
+        for (let i = firstNoteAtOrAfter(notes, Math.max(r[0], from - shift)); i < notes.length; i++) {
+          const n = notes[i];
+          const t = n.time + shift;
+          if (n.time >= r[1] || t > until) break;
+          if (n.isBlack !== wantBlack) continue;
+          const muted = !practice.isAudible(n.hand);
+          const active = t <= now && now < t + n.press;
+          if (active && !muted) activeKeys[n.midi] = n.hand;   // seçilmeyen elin tuşu yanmaz
+          drawNote(n, t, now, active, muted);
+        }
+      });
+    }
+  }
+
+  function drawHitGlow(activeKeys) {
+    // Klavye çizgisi
+    ctx.fillStyle = THEME.hitLine;
+    ctx.fillRect(0, kbTop - 1, W, 1);
+
+    // Çalınan tuşların üstünde renkli ışık
+    Object.keys(activeKeys).forEach(function (midiStr) {
+      const key = layout.keys[midiStr];
+      const colors = THEME.hands[activeKeys[midiStr]];
+      const glowH = Math.min(56, kbTop * 0.25);
+      const g = ctx.createLinearGradient(0, kbTop - glowH, 0, kbTop);
+      g.addColorStop(0, colors.glow + '0)');
+      g.addColorStop(1, colors.glow + '0.45)');
+      ctx.fillStyle = g;
+      ctx.fillRect(key.x - key.w * 0.3, kbTop - glowH, key.w * 1.6, glowH);
+    });
+  }
+
+  function drawKeyboard(activeKeys) {
+    ctx.fillStyle = THEME.keybed;
+    ctx.fillRect(0, kbTop, W, kbH);
+
+    const gap = Math.max(1, layout.whiteW * 0.06);
+
+    // Beyaz tuşlar
+    layout.whiteKeys.forEach(function (key) {
+      const hand = activeKeys[key.midi];
+      const r = Math.min(5, key.w * 0.18);
+      const pressDrop = hand ? 1.5 : 0;   // basılı tuş bir tık aşağıda
+      roundRectPath(ctx, key.x + gap / 2, kbTop + pressDrop, key.w - gap, kbH - pressDrop - 1, 0, r);
+      ctx.fillStyle = hand ? THEME.hands[hand].keyWhite : whiteKeyGradient;
+      ctx.fill();
+      ctx.fillStyle = keyShade;
+      ctx.fill();
+    });
+
+    // Siyah tuşlar
+    layout.blackKeys.forEach(function (key) {
+      const hand = activeKeys[key.midi];
+      const r = Math.min(3, key.w * 0.2);
+      const pressDrop = hand ? 1.5 : 0;
+      // Hafif gölge
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      roundRectPath(ctx, key.x + 1, kbTop, key.w, blackH + 2, 0, r);
+      ctx.fill();
+
+      roundRectPath(ctx, key.x, kbTop + pressDrop, key.w, blackH - pressDrop, 0, r);
+      ctx.fillStyle = hand ? THEME.hands[hand].keyBlack : blackKeyGradient;
+      ctx.fill();
+
+      if (!hand) {
+        // Ön yüz parlaması (üç boyut hissi)
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fillRect(key.x + key.w * 0.15, kbTop + blackH * 0.86, key.w * 0.7, Math.max(1, blackH * 0.05));
+      }
+    });
+
+    // Tuşların üstündeki keçe şeridi
+    ctx.fillStyle = THEME.felt;
+    ctx.fillRect(0, kbTop, W, 3);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(0, kbTop + 3, W, 2);
+
+    // Basılı tuşun üstünde renkli çizgi
+    Object.keys(activeKeys).forEach(function (midiStr) {
+      const key = layout.keys[midiStr];
+      ctx.fillStyle = THEME.hands[activeKeys[midiStr]].bright;
+      ctx.fillRect(key.x + 1, kbTop, key.w - 2, 3);
+    });
+  }
+
+  function draw(now) {
+    if (!layout) return;
+    const activeKeys = {};   // midi -> el; bu karede basılı olan tuşlar
+
+    drawBackground();
+    drawNotes(now, activeKeys);
+    ctx.fillStyle = topFade;  // notalar üstte yumuşakça belirsin
+    ctx.fillRect(0, 0, W, 44);
+    drawHitGlow(activeKeys);
+    drawKeyboard(activeKeys);
+  }
+
+  return {
+    resize: resize,
+    draw: draw,
+    /** Yeni şarkı: görünen tuş aralığı ve tuş konumları yeniden hesaplanır. */
+    setSong: function (s) {
+      song = s;
+      range = computeVisibleRange(song.lowest, song.highest);
+      resize();
+    },
+    get layout() { return layout; },
+    get range() { return range; },
+    get pixelsPerSecond() { return pps; },
+    get keyboardTop() { return kbTop; }
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   7) Kontroller: oynat/duraklat, başa sar, ±10 sn, geri sayım,
+      zaman çubuğu, yükleniyor ve ipucu kutuları
+   --------------------------------------------------------------------- */
+
+function formatTime(sec) {
+  const s = Math.max(0, Math.floor(sec + 0.001));
+  const r = s % 60;
+  return Math.floor(s / 60) + ':' + (r < 10 ? '0' : '') + r;
+}
+
+function clamp(v, lo, hi) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/**
+ * Parmakla / fareyle sürükleme (zaman çubuğu, döngü işaretleri, hız kaydırıcısı).
+ * h.start(clientX), h.move(clientX), h.end(). Pointer events yoksa (iOS 12 ve
+ * öncesi) touch olayları kullanılır. Olay üst öğeye geçmez.
+ */
+function bindDrag(el, h) {
+  if (window.PointerEvent) {
+    let pointerId = null;
+    el.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button > 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pointerId = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* yok say */ }
+      h.start(e.clientX);
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (pointerId !== null && e.pointerId === pointerId) h.move(e.clientX);
+    });
+    const finish = function (e) {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      pointerId = null;
+      h.end();
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+    el.addEventListener('lostpointercapture', finish);
+  } else {
+    let active = false;
+    el.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      active = true;
+      h.start(e.touches[0].clientX);
+    });
+    el.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      if (active) h.move(e.touches[0].clientX);
+    });
+    const finish = function () {
+      if (!active) return;
+      active = false;
+      h.end();
+    };
+    el.addEventListener('touchend', finish);
+    el.addEventListener('touchcancel', finish);
+  }
+}
+
+/**
+ * timeline: { start, end } — çubuğun kapsadığı şarkı zamanı (sn).
+ * Görünen geçen süre 0'dan başlar (baştaki boşluk 0:00 sayılır).
+ */
+function createControls(clock, engine, timeline) {
+  const $ = function (id) { return document.getElementById(id); };
+  const playBtn = $('playBtn');
+  const seek = $('seek');
+  const seekFill = $('seekFill');
+  const seekThumb = $('seekThumb');
+  const elapsedEl = $('elapsed');
+  const countdownEl = $('countdown');
+  const toastEl = $('toast');
+
+  let ready = false;
+  let countdownTimer = null;
+  let countdownLeft = 0;
+  let dragging = false;
+  let resumeAfterDrag = false;
+  let lastElapsedText = '';
+  let toastTimer = null;
+  let toastHideTimer = null;
+  let loadingHideTimer = null;
+
+  // timeline nesnesi şarkı değişince yerinde güncellenir; bu, görünen toplamı yeniler
+  function setTimeline() {
+    $('total').textContent = formatTime(timeline.end - TAIL);   // son notanın bittiği an
+    seek.setAttribute('aria-valuemax', String(Math.round(timeline.end - timeline.start)));
+    lastElapsedText = '';
+  }
+  setTimeline();
+
+  /* --- Oynat / duraklat ve geri sayım --- */
+
+  function updatePlayButton() {
+    const active = clock.playing || countdownTimer !== null;
+    playBtn.className = 'btn btn-play' + (active ? ' is-active' : '') + (ready ? '' : ' is-loading');
+    playBtn.setAttribute('aria-label', countdownTimer !== null ? 'Geri sayımı iptal et' : (clock.playing ? 'Duraklat' : 'Oynat'));
+  }
+
+  function showCount(n) {
+    countdownEl.textContent = String(n);
+    countdownEl.className = 'countdown';
+    void countdownEl.offsetWidth;          // animasyonu baştan başlat
+    countdownEl.className = 'countdown is-on';
+  }
+
+  function cancelCountdown() {
+    if (countdownTimer === null) return;
+    clearTimeout(countdownTimer);
+    countdownTimer = null;
+    countdownEl.className = 'countdown';
+    updatePlayButton();
+  }
+
+  function startCountdown() {
+    if (clock.currentTime >= timeline.end - 0.05) clock.seek(timeline.start);   // bittiyse baştan
+    countdownLeft = COUNTDOWN_FROM;
+    showCount(countdownLeft);
+    function step() {
+      countdownLeft--;
+      if (countdownLeft > 0) {
+        showCount(countdownLeft);
+        countdownTimer = setTimeout(step, 1000);
+      } else {
+        countdownTimer = null;
+        countdownEl.className = 'countdown';
+        clock.play();
+        updatePlayButton();
+      }
+    }
+    countdownTimer = setTimeout(step, 1000);
+    updatePlayButton();
+  }
+
+  function togglePlay() {
+    engine.unlock();
+    if (!ready) return;
+    if (countdownTimer !== null) cancelCountdown();
+    else if (clock.playing) clock.pause();
+    else startCountdown();
+    updatePlayButton();
+  }
+
+  function seekTo(t) {
+    clock.seek(clamp(t, timeline.start, timeline.end));
+  }
+
+  playBtn.addEventListener('click', togglePlay);
+  $('restartBtn').addEventListener('click', function () { seekTo(timeline.start); });
+  $('backBtn').addEventListener('click', function () { seekTo(clock.currentTime - SKIP_SECONDS); });
+  $('fwdBtn').addEventListener('click', function () { seekTo(clock.currentTime + SKIP_SECONDS); });
+
+  // Bilgisayarda deneme kolaylığı: boşluk = oynat/duraklat, oklar = ±10 sn
+  document.addEventListener('keydown', function (e) {
+    // Yazı alanında ya da kütüphane / diyalog açıkken kısayollar çalışmasın
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.body.className.indexOf('modal-open') >= 0) return;
+    if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowLeft') seekTo(clock.currentTime - SKIP_SECONDS);
+    else if (e.key === 'ArrowRight') seekTo(clock.currentTime + SKIP_SECONDS);
+  });
+
+  /* --- Zaman çubuğu: dokun ya da sürükle --- */
+
+  function timeFromX(clientX) {
+    const rect = seek.getBoundingClientRect();
+    const f = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    return timeline.start + f * (timeline.end - timeline.start);
+  }
+
+  function dragStart(clientX) {
+    engine.unlock();
+    dragging = true;
+    resumeAfterDrag = clock.playing;
+    if (clock.playing) clock.pause();      // sürüklerken ses susar, notalar parmağı izler
+    seek.className = 'seek is-dragging';
+    seekTo(timeFromX(clientX));
+  }
+
+  function dragMove(clientX) {
+    if (dragging) seekTo(timeFromX(clientX));
+  }
+
+  function dragEnd() {
+    if (!dragging) return;
+    dragging = false;
+    seek.className = 'seek';
+    if (resumeAfterDrag && clock.currentTime < timeline.end - 0.05) clock.play();
+    updatePlayButton();
+  }
+
+  bindDrag(seek, { start: dragStart, move: dragMove, end: dragEnd });
+
+  /* --- Her karede: çubuk, süre, şarkı sonu --- */
+
+  function update(now) {
+    if (clock.playing && !clock.loop && now >= timeline.end) {
+      clock.pause();
+      clock.seek(timeline.end);
+      now = timeline.end;
+      updatePlayButton();
+    }
+    const f = clamp((now - timeline.start) / (timeline.end - timeline.start), 0, 1);
+    const pct = (f * 100).toFixed(2) + '%';
+    seekFill.style.width = pct;
+    seekThumb.style.left = pct;
+
+    const text = formatTime(Math.min(now, timeline.end - TAIL));
+    if (text !== lastElapsedText) {
+      lastElapsedText = text;
+      elapsedEl.textContent = text;
+      seek.setAttribute('aria-valuenow', String(Math.round(now - timeline.start)));
+    }
+  }
+
+  /* --- Kısa bilgi kutusu --- */
+
+  function hideToast() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    toastEl.className = 'toast is-hiding';
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(function () { toastHideTimer = null; toastEl.hidden = true; }, 300);
+  }
+
+  // icon: false → hoparlör simgesi olmadan (döngü uyarıları gibi genel bilgiler)
+  function showToast(text, ms, icon) {
+    $('toastText').textContent = text;
+    if (toastHideTimer) { clearTimeout(toastHideTimer); toastHideTimer = null; }   // eski kapanış yenisini gizlemesin
+    toastEl.hidden = false;
+    toastEl.className = 'toast' + (icon === false ? ' no-icon' : '');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms || 8000);
+  }
+
+  toastEl.addEventListener('click', hideToast);
+
+  /* --- Yükleme durumu --- */
+
+  function setLoading(done, total) {
+    $('loadingText').textContent = total ? 'Yükleniyor ' + done + '/' + total : 'Yükleniyor';
+  }
+
+  function setReady(mode) {
+    ready = true;
+    $('loading').className = 'loading is-done';
+    if (loadingHideTimer) clearTimeout(loadingHideTimer);
+    loadingHideTimer = setTimeout(function () { loadingHideTimer = null; $('loading').style.display = 'none'; }, 350);
+    if (mode === 'synth') showToast('Piyano sesleri yüklenemedi, basit ses kullanılıyor.', 6000);
+    updatePlayButton();
+  }
+
+  /** Yeni şarkı yüklenirken: oynat düğmesi beklemede, "Yükleniyor" görünür. */
+  function beginLoading() {
+    ready = false;
+    if (loadingHideTimer) { clearTimeout(loadingHideTimer); loadingHideTimer = null; }
+    $('loading').style.display = '';
+    $('loading').className = 'loading';
+    setLoading(0, 0);
+    updatePlayButton();
+  }
+
+  /** Telefon arka plana geçerse ya da ses kesilirse (arama vb.) duraklat. */
+  function pauseQuietly() {
+    cancelCountdown();
+    if (clock.playing) clock.pause();
+    if (dragging) { dragging = false; resumeAfterDrag = false; seek.className = 'seek'; }
+    updatePlayButton();
+  }
+
+  updatePlayButton();
+
+  return {
+    update: update,
+    setLoading: setLoading,
+    setReady: setReady,
+    beginLoading: beginLoading,
+    setTimeline: setTimeline,
+    showToast: showToast,
+    pauseQuietly: pauseQuietly,
+    get countingDown() { return countdownTimer !== null; }
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   7b) Çalışma ayarları: "Ayarlar" alt paneli (hız, A–B döngüsü, el seçimi),
+       ana ekrandaki küçük rozet ve zaman çubuğundaki A / B işaretleri.
+
+   Durum (Adım 4'te şarkı başına saklanacak olan):
+     { rate: 25–150 (yüzde), loop: { a, b, on } (şarkı sn ya da null), hands }
+   getState() / setState(s) / onChange(fn) bunun için var.
+   --------------------------------------------------------------------- */
+
+function createPracticePanel(opts) {
+  const clock = opts.clock;
+  const scheduler = opts.scheduler;
+  const practice = opts.practice;
+  const timeline = opts.timeline;
+  const controls = opts.controls;
+  const $ = function (id) { return document.getElementById(id); };
+
+  const sheet = $('sheet');
+  const backdrop = $('sheetBackdrop');
+  const settingsBtn = $('settingsBtn');
+  const seek = $('seek');
+  const markA = $('markA');
+  const markB = $('markB');
+  const loopBand = $('seekLoop');
+  const rateSlider = $('rateSlider');
+
+  let isOpen = false;
+  let ratePct = 100;
+  let loopA = null, loopB = null, loopOn = false;
+  const listeners = [];
+
+  function notify() {
+    const s = getState();
+    listeners.forEach(function (fn) { fn(s); });
+  }
+
+  /* --- Panel aç / kapa --- */
+
+  function setOpen(open) {
+    isOpen = open;
+    sheet.className = 'sheet' + (open ? ' is-open' : '');
+    backdrop.className = 'sheet-backdrop' + (open ? ' is-open' : '');
+    sheet.setAttribute('aria-hidden', open ? 'false' : 'true');
+    settingsBtn.className = 'btn' + (open ? ' is-on' : '');
+    settingsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  settingsBtn.addEventListener('click', function () { setOpen(!isOpen); });
+  $('badge').addEventListener('click', function () { setOpen(true); });
+  $('sheetClose').addEventListener('click', function () { setOpen(false); });
+  backdrop.addEventListener('click', function () { setOpen(false); });
+  document.addEventListener('keydown', function (e) {
+    if (document.body.className.indexOf('modal-open') >= 0) return;   // önce kütüphane / diyalog kapanır
+    if (isOpen && (e.key === 'Escape' || e.key === 'Esc')) setOpen(false);
+  });
+
+  /* --- Hız --- */
+
+  function setRate(pct) {
+    pct = clamp(Math.round(pct / RATE_STEP) * RATE_STEP, RATE_MIN, RATE_MAX);
+    if (pct !== ratePct) {
+      ratePct = pct;
+      clock.setRate(pct / 100);
+      notify();
+    }
+    renderRate();
+    renderBadge();
+  }
+
+  const chipButtons = [];
+  RATE_PRESETS.forEach(function (pct) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = '%' + pct;
+    b.setAttribute('aria-label', 'Hız yüzde ' + pct);
+    b.addEventListener('click', function () { setRate(pct); });
+    $('rateChips').appendChild(b);
+    chipButtons.push({ el: b, pct: pct });
+  });
+
+  function rateFromX(clientX) {
+    const rect = rateSlider.getBoundingClientRect();
+    const f = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    return RATE_MIN + f * (RATE_MAX - RATE_MIN);
+  }
+
+  bindDrag(rateSlider, {
+    start: function (x) { rateSlider.className = 'slider is-dragging'; setRate(rateFromX(x)); },
+    move: function (x) { setRate(rateFromX(x)); },
+    end: function () { rateSlider.className = 'slider'; }
+  });
+  rateSlider.addEventListener('keydown', function (e) {
+    let d = 0;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') d = -RATE_STEP;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') d = RATE_STEP;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();               // oklar burada ±10 sn atlamasın
+    setRate(ratePct + d);
+  });
+
+  function renderRate() {
+    const f = (ratePct - RATE_MIN) / (RATE_MAX - RATE_MIN);
+    const pct = (f * 100).toFixed(2) + '%';
+    $('rateFill').style.width = pct;
+    $('rateThumb').style.left = pct;
+    $('rateValue').textContent = '%' + ratePct;
+    rateSlider.setAttribute('aria-valuenow', String(ratePct));
+    rateSlider.setAttribute('aria-valuetext', '%' + ratePct);
+    chipButtons.forEach(function (c) {
+      c.el.className = 'chip' + (c.pct === ratePct ? ' is-on' : '');
+    });
+  }
+
+  /* --- A–B döngüsü --- */
+
+  function loopActive() {
+    return loopOn && loopA !== null && loopB !== null;
+  }
+
+  function applyLoop() {
+    const active = loopActive();
+    const cur = clock.loop;
+    const changed = active
+      ? (!cur || cur.start !== loopA || cur.end !== loopB)
+      : cur !== null;
+    if (changed) clock.setLoop(active ? loopA : null, active ? loopB : null);
+    renderLoop();
+    renderBadge();
+    notify();
+  }
+
+  function markAHere() {
+    const t = clamp(clock.currentTime, timeline.start, timeline.end - MIN_LOOP);
+    if (loopB !== null && t > loopB - MIN_LOOP) {
+      // A, B'den sonra olamaz: eski B'yi bırak, kullanıcı yeni B seçsin
+      loopB = null;
+      loopOn = false;
+      controls.showToast('A, B\'den sonra olamaz; B silindi. Yeni B noktasını seç.', 4000, false);
+    }
+    loopA = t;
+    applyLoop();
+  }
+
+  function markBHere() {
+    const t = Math.min(clock.currentTime, timeline.end);
+    const a = loopA !== null ? loopA : timeline.start;   // A yoksa şarkının başı
+    if (t < a + MIN_LOOP) {
+      controls.showToast('B noktası A\'dan sonra olmalı.', 3500, false);
+      return;
+    }
+    loopA = a;
+    loopB = t;
+    loopOn = true;                      // A ve B seçilince döngü kendiliğinden açılır
+    applyLoop();
+  }
+
+  function toggleLoop() {
+    if (loopA === null || loopB === null) {
+      controls.showToast('Önce A ve B noktalarını seç.', 3500, false);
+      return;
+    }
+    loopOn = !loopOn;
+    applyLoop();
+  }
+
+  function clearLoop() {
+    loopA = null;
+    loopB = null;
+    loopOn = false;
+    applyLoop();
+  }
+
+  $('loopABtn').addEventListener('click', markAHere);
+  $('loopBBtn').addEventListener('click', markBHere);
+  $('loopToggle').addEventListener('click', toggleLoop);
+  $('loopClear').addEventListener('click', clearLoop);
+
+  // Zaman çubuğundaki işaretler: sürükle → taşı; dokun (kaydırmadan) → oraya git
+  function timeFromSeekX(clientX) {
+    const rect = seek.getBoundingClientRect();
+    const f = clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+    return timeline.start + f * (timeline.end - timeline.start);
+  }
+
+  function bindMarker(el, which) {
+    let startX = 0, moved = false;
+    bindDrag(el, {
+      start: function (x) { startX = x; moved = false; el.className = el.className + ' is-dragging'; },
+      move: function (x) {
+        if (!moved && Math.abs(x - startX) < 6) return;
+        moved = true;
+        const t = timeFromSeekX(x);
+        if (which === 'a') {
+          loopA = clamp(t, timeline.start, (loopB !== null ? loopB : timeline.end) - MIN_LOOP);
+        } else {
+          loopB = clamp(t, (loopA !== null ? loopA : timeline.start) + MIN_LOOP, timeline.end);
+        }
+        applyLoop();
+      },
+      end: function () {
+        if (!moved) {
+          const t = which === 'a' ? loopA : loopB;
+          if (t !== null) clock.seek(t);
+        }
+        renderLoop();
+      }
+    });
+  }
+  bindMarker(markA, 'a');
+  bindMarker(markB, 'b');
+
+  function pctOf(t) {
+    return (clamp((t - timeline.start) / (timeline.end - timeline.start), 0, 1) * 100).toFixed(2) + '%';
+  }
+
+  function renderLoop() {
+    const active = loopActive();
+    const off = active ? '' : ' is-off';
+    markA.style.display = loopA === null ? 'none' : 'block';
+    markB.style.display = loopB === null ? 'none' : 'block';
+    if (loopA !== null) { markA.style.left = pctOf(loopA); markA.className = 'seek-mark' + off; }
+    if (loopB !== null) { markB.style.left = pctOf(loopB); markB.className = 'seek-mark' + off; }
+    if (loopA !== null && loopB !== null) {
+      loopBand.style.display = 'block';
+      loopBand.style.left = pctOf(loopA);
+      loopBand.style.width = 'calc(' + pctOf(loopB) + ' - ' + pctOf(loopA) + ')';
+      loopBand.className = 'seek-loop' + off;
+    } else {
+      loopBand.style.display = 'none';
+    }
+
+    $('loopATime').textContent = loopA === null ? '—' : formatTime(loopA);
+    $('loopBTime').textContent = loopB === null ? '—' : formatTime(loopB);
+    $('loopABtn').className = 'pbtn' + (loopA !== null ? ' is-set' : '');
+    $('loopBBtn').className = 'pbtn' + (loopB !== null ? ' is-set' : '');
+    const toggle = $('loopToggle');
+    toggle.className = 'pbtn' + (active ? ' is-on' : '');
+    toggle.setAttribute('aria-pressed', active ? 'true' : 'false');
+    $('loopToggleText').textContent = active ? 'Açık' : 'Kapalı';
+    $('loopClear').disabled = loopA === null && loopB === null;
+
+    let hint;
+    if (active) hint = 'B\'ye gelince A\'ya döner. İşaretleri çubukta sürükleyebilirsin.';
+    else if (loopA !== null && loopB !== null) hint = 'Döngü kapalı. Açmak için "Döngü"ye dokun.';
+    else if (loopA !== null) hint = 'Şimdi bitiş noktasında B\'ye dokun.';
+    else hint = 'Çalarken başlangıçta A\'ya, bitişte B\'ye dokun.';
+    $('loopHint').textContent = hint;
+  }
+
+  /* --- El seçimi --- */
+
+  const handButtons = document.querySelectorAll('#handGroup .seg');
+
+  function setHands(mode) {
+    if (mode !== 'right' && mode !== 'left') mode = HANDS_BOTH;
+    if (mode !== practice.hands) {
+      practice.hands = mode;
+      scheduler.refreshHands();
+      notify();
+    }
+    renderHands();
+    renderBadge();
+  }
+
+  Array.prototype.forEach.call(handButtons, function (b) {
+    b.addEventListener('click', function () { setHands(b.getAttribute('data-hand')); });
+  });
+
+  function renderHands() {
+    Array.prototype.forEach.call(handButtons, function (b) {
+      const on = b.getAttribute('data-hand') === practice.hands;
+      b.className = 'seg' + (on ? ' is-on' : '');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    $('legendRight').className = 'legend-item' + (practice.isAudible('right') ? '' : ' is-muted');
+    $('legendLeft').className = 'legend-item' + (practice.isAudible('left') ? '' : ' is-muted');
+  }
+
+  /* --- Ana ekrandaki rozet --- */
+
+  function renderBadge() {
+    $('badgeRate').textContent = '%' + ratePct;
+    $('badgeHand').textContent = HAND_LABELS[practice.hands];
+    const loopEl = $('badgeLoop');
+    if (loopActive()) {
+      loopEl.style.display = '';
+      $('badgeLoopText').textContent = formatTime(loopA) + '–' + formatTime(loopB);
+    } else {
+      loopEl.style.display = 'none';
+    }
+    const custom = ratePct !== 100 || practice.hands !== HANDS_BOTH || loopActive();
+    $('badge').className = 'badge' + (custom ? ' is-custom' : '');
+    $('badge').setAttribute('aria-label', 'Çalışma ayarları: hız yüzde ' + ratePct + ', ' +
+      HAND_LABELS[practice.hands] + (loopActive() ? ', döngü açık' : ''));
+  }
+
+  /* --- Adım 4 için: durumu oku / yükle --- */
+
+  function getState() {
+    return {
+      rate: ratePct,
+      loop: { a: loopA, b: loopB, on: loopOn },
+      hands: practice.hands
+    };
+  }
+
+  function setState(s) {
+    if (!s) return;
+    if (typeof s.rate === 'number') setRate(s.rate);
+    if (s.loop) {
+      const a = typeof s.loop.a === 'number' ? clamp(s.loop.a, timeline.start, timeline.end) : null;
+      const b = typeof s.loop.b === 'number' ? clamp(s.loop.b, timeline.start, timeline.end) : null;
+      loopA = a;
+      loopB = (a !== null && b !== null && b < a + MIN_LOOP) ? null : b;
+      loopOn = !!s.loop.on && loopA !== null && loopB !== null;
+      applyLoop();
+    }
+    if (s.hands) setHands(s.hands);
+  }
+
+  setOpen(false);
+  renderRate();
+  renderLoop();
+  renderHands();
+  renderBadge();
+
+  return {
+    open: function () { setOpen(true); },
+    close: function () { setOpen(false); },
+    setRate: setRate,
+    setHands: setHands,
+    markA: markAHere,
+    markB: markBHere,
+    toggleLoop: toggleLoop,
+    clearLoop: clearLoop,
+    getState: getState,
+    setState: setState,
+    onChange: function (fn) { listeners.push(fn); }
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   9) Şarkı kütüphanesi (Adım 4)
+
+   9a) MIDI okuyucu: kütüphane yok, ~150 satırlık kendi okuyucumuz.
+       Tempo değişiklikleri (bütün track'lerden toplanan tempo haritası),
+       running status, velocity 0 = nota bitişi, SMPTE zaman birimi.
+       Kanal 10 (davul) ve notası olmayan track'ler atlanır. Format 0'da
+       birden çok kanal varsa her kanal ayrı track sayılır. Eller
+       songFromTracks / assignHands kuralıyla atanır.
+   9b) Kayıt: şarkılar IndexedDB'de (MIDI'nin ham baytları). IndexedDB
+       yoksa ya da açılmazsa bu oturum boyunca bellekte tutulur.
+   9c) Şarkı başına ayarlar (hız, döngü, el, konum) localStorage'da.
+       localStorage yoksa sessizce atlanır.
+   9d) Arayüz: sayfa içi diyalog (confirm() yerine) ve "Şarkılar" ekranı.
+   --------------------------------------------------------------------- */
+
+const MAX_MIDI_BYTES = 4 * 1024 * 1024;
+const DRUM_CHANNEL = 9;                    // MIDI kanal 10 (0'dan sayınca 9)
+const SAMPLE_SONG_ID = 'ornek';
+const LAST_SONG_KEY = 'oynatici.sonSarki';
+const SETTINGS_KEY_PREFIX = 'oynatici.ayar.';
+const DB_NAME = 'oynatici';
+const DB_STORE = 'sarkilar';
+const DB_TIMEOUT = 3000;                   // IndexedDB bu sürede açılmazsa bellek kullanılır
+const MAX_NAME_LENGTH = 80;
+const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+
+/* --- 9a) MIDI okuyucu --- */
+
+// code: 'notMidi' | 'corrupt' | 'noNotes' | 'tooBig'
+function midiError(code) {
+  const e = new Error('MIDI: ' + code);
+  e.midiCode = code;
+  return e;
+}
+
+function hasTag(d, i, tag) {
+  if (i < 0 || i + 4 > d.length) return false;
+  for (let k = 0; k < 4; k++) if (d[i + k] !== tag.charCodeAt(k)) return false;
+  return true;
+}
+
+function readU32(d, i) { return d[i] * 16777216 + (d[i + 1] << 16) + (d[i + 2] << 8) + d[i + 3]; }
+function readU16(d, i) { return (d[i] << 8) | d[i + 1]; }
+
+/** Bir track'in olayları: nota başı/sonu ve tempo. Tick'ler mutlak. */
+function readMidiTrack(d, start, end) {
+  const events = [];
+  let i = start, tick = 0, status = 0;
+
+  function readVar() {
+    let v = 0;
+    for (let k = 0; k < 4; k++) {
+      if (i >= end) throw midiError('corrupt');
+      const b = d[i++];
+      v = v * 128 + (b & 0x7F);
+      if (!(b & 0x80)) return v;
+    }
+    throw midiError('corrupt');
+  }
+
+  while (i < end) {
+    tick += readVar();
+    if (i >= end) break;
+    const b = d[i];
+
+    if (b === 0xFF) {                                  // meta olay
+      i++;
+      if (i >= end) break;
+      const type = d[i++];
+      const len = readVar();
+      if (type === 0x51 && len >= 3 && i + 3 <= end) {
+        events.push({ tick: tick, kind: 'tempo', value: (d[i] << 16) | (d[i + 1] << 8) | d[i + 2] });
+      }
+      i += len;
+      if (type === 0x2F) break;                        // track sonu
+      continue;
+    }
+    if (b === 0xF0 || b === 0xF7) {                    // sysex
+      i++;
+      i += readVar();
+      continue;
+    }
+    if (b >= 0xF1) {                                   // dosyada olmaması gereken sistem mesajları
+      i += b === 0xF2 ? 3 : (b === 0xF1 || b === 0xF3) ? 2 : 1;
+      continue;
+    }
+
+    if (b & 0x80) { status = b; i++; }
+    else if (!status) throw midiError('corrupt');      // durum baytı olmadan veri
+
+    const type = status & 0xF0;
+    const size = (type === 0xC0 || type === 0xD0) ? 1 : 2;
+    if (i + size > end) break;
+    const d1 = d[i];
+    const d2 = size === 2 ? d[i + 1] : 0;
+    i += size;
+    if (d1 > 127 || d2 > 127) throw midiError('corrupt');
+
+    const ch = status & 0x0F;
+    if (type === 0x90 && d2 > 0) events.push({ tick: tick, kind: 'on', ch: ch, note: d1 });
+    else if (type === 0x80 || type === 0x90) events.push({ tick: tick, kind: 'off', ch: ch, note: d1 });
+  }
+  return { events: events, endTick: tick };
+}
+
+/** tick → saniye dönüştürücüsü. Tempo olayları bütün track'lerden toplanır. */
+function buildTempoMap(tracks, division) {
+  if (division & 0x8000) {                             // SMPTE: saniyede sabit tick
+    const fps = 256 - (division >> 8);
+    const spt = 1 / (fps * (division & 0xFF));
+    return function (tick) { return tick * spt; };
+  }
+  const changes = [];
+  tracks.forEach(function (t) {
+    t.events.forEach(function (e) { if (e.kind === 'tempo' && e.value > 0) changes.push(e); });
+  });
+  changes.sort(function (a, b) { return a.tick - b.tick; });
+
+  const segs = [{ tick: 0, sec: 0, spt: 0.5 / division }];   // varsayılan 120 BPM
+  changes.forEach(function (c) {
+    const last = segs[segs.length - 1];
+    const spt = c.value / 1e6 / division;
+    if (c.tick === last.tick) { last.spt = spt; return; }
+    segs.push({ tick: c.tick, sec: last.sec + (c.tick - last.tick) * last.spt, spt: spt });
+  });
+
+  return function (tick) {
+    let lo = 0, hi = segs.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (segs[mid].tick <= tick) lo = mid; else hi = mid - 1;
+    }
+    return segs[lo].sec + (tick - segs[lo].tick) * segs[lo].spt;
+  };
+}
+
+/**
+ * MIDI dosyasını okur. Dönüş: { format, tracks: [[{midi, time, duration}], ...] }
+ * (zaman saniye). Hatalı dosyada midiError fırlatır.
+ */
+function parseMidi(buffer) {
+  let d = new Uint8Array(buffer);
+  if (d.length > MAX_MIDI_BYTES) throw midiError('tooBig');
+
+  // RIFF-RMID kabı: içindeki "data" parçası asıl MIDI dosyasıdır
+  if (hasTag(d, 0, 'RIFF') && hasTag(d, 8, 'RMID')) {
+    let p = 12;
+    while (p + 8 <= d.length && !hasTag(d, p, 'data')) p += 8 + readU32(d, p + 4) + (readU32(d, p + 4) & 1);
+    if (p + 8 > d.length) throw midiError('corrupt');
+    d = d.subarray(p + 8, Math.min(d.length, p + 8 + readU32(d, p + 4)));
+  }
+
+  if (!hasTag(d, 0, 'MThd')) throw midiError('notMidi');
+  if (d.length < 14) throw midiError('corrupt');
+  const headerLen = readU32(d, 4);
+  const format = readU16(d, 8);
+  const trackCount = readU16(d, 10);
+  const division = readU16(d, 12);
+  if (headerLen < 6 || format > 2 || division === 0) throw midiError('corrupt');
+
+  const raw = [];
+  let pos = 8 + headerLen;
+  while (raw.length < trackCount && pos + 8 <= d.length) {
+    const len = readU32(d, pos + 4);
+    const start = pos + 8;
+    if (hasTag(d, pos, 'MTrk')) raw.push(readMidiTrack(d, start, Math.min(d.length, start + len)));
+    pos = start + len;                                 // bilinmeyen parçalar atlanır
+  }
+  if (!raw.length) throw midiError('corrupt');
+
+  const toSec = buildTempoMap(raw, division);
+  const tracks = [];
+
+  raw.forEach(function (t) {
+    const byChannel = {};   // kanal -> [{midi, startTick, endTick}]
+    const open = {};        // kanal*128+nota -> başlangıç tick'i
+
+    function close(key, tick) {
+      const st = open[key];
+      if (st === undefined) return;
+      delete open[key];
+      if (tick <= st) return;                          // süresiz nota
+      const ch = Math.floor(key / 128);
+      if (!byChannel[ch]) byChannel[ch] = [];
+      byChannel[ch].push({ midi: key % 128, startTick: st, endTick: tick });
+    }
+
+    t.events.forEach(function (e) {
+      if (e.kind === 'tempo' || e.ch === DRUM_CHANNEL) return;   // davul kanalı atlanır
+      const key = e.ch * 128 + e.note;
+      if (e.kind === 'on') {
+        close(key, e.tick);                            // aynı tuşa yeniden basış: önceki biter
+        open[key] = e.tick;
+      } else {
+        close(key, e.tick);
+      }
+    });
+    Object.keys(open).forEach(function (key) { close(Number(key), t.endTick); });   // bitişi olmayanlar
+
+    function toNotes(list) {
+      return list.map(function (n) {
+        const s = toSec(n.startTick);
+        return { midi: n.midi, time: s, duration: toSec(n.endTick) - s };
+      });
+    }
+
+    const channels = Object.keys(byChannel).map(Number).sort(function (a, b) { return a - b; });
+    if (format === 0 && channels.length > 1) {
+      channels.forEach(function (c) { tracks.push(toNotes(byChannel[c])); });
+    } else {
+      let all = [];
+      channels.forEach(function (c) { all = all.concat(byChannel[c]); });
+      tracks.push(toNotes(all));                       // boş track da eklenir; assignHands atlar
+    }
+  });
+
+  return { format: format, tracks: tracks };
+}
+
+/** MIDI baytlarından çizime hazır şarkı. Çalınacak nota yoksa midiError('noNotes'). */
+function songFromMidiBytes(buffer, title) {
+  const parsed = parseMidi(buffer);
+  const song = prepareSong(songFromTracks(parsed.tracks, title));
+  if (!song.notes.length) throw midiError('noNotes');
+  return song;
+}
+
+function midiErrorText(err, fileName) {
+  const q = '“' + fileName + '”';
+  const code = err && err.midiCode;
+  if (code === 'notMidi') return q + ' bir MIDI dosyası değil. .mid ya da .midi uzantılı bir dosya seç.';
+  if (code === 'noNotes') return q + ' içinde çalınacak nota yok.';
+  if (code === 'tooBig') return q + ' çok büyük (en fazla 4 MB).';
+  if (code === 'read') return q + ' açılamadı. Dosyayı yeniden seçmeyi dene.';
+  return q + ' okunamadı. Dosya bozuk ya da eksik görünüyor.';
+}
+
+function songNameFromFile(fileName) {
+  let name = String(fileName || '')
+    .replace(/\.(midi?|kar|rmi)$/i, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^\s+|\s+$/g, '');
+  if (!name) name = 'Adsız şarkı';
+  return name.slice(0, MAX_NAME_LENGTH);
+}
+
+// Eski Safari'de File.arrayBuffer() yok: FileReader
+function readFileBytes(file) {
+  return new Promise(function (resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function () { resolve(reader.result); };
+    reader.onerror = function () { reject(midiError('read')); };
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function formatDateTr(ms) {
+  const d = new Date(ms);
+  return d.getDate() + ' ' + MONTHS_TR[d.getMonth()] + ' ' + d.getFullYear();
+}
+
+/* --- 9b) Şarkı kaydı (IndexedDB, yoksa bellek) --- */
+
+/**
+ * Kayıt: { id, name, fileName, added (ms), duration (sn), bytes (ArrayBuffer) }
+ * Bütün kayıtlar açılışta belleğe okunur (MIDI dosyaları küçük); yazmalar
+ * hem belleğe hem IndexedDB'ye gider. Böylece IndexedDB yoksa da aynı çalışır.
+ */
+function createSongStore() {
+  const cache = {};
+  let db = null;
+
+  function init() {
+    return new Promise(function (resolve) {
+      let done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve(!!db);
+      }
+      setTimeout(finish, DB_TIMEOUT);
+      let req;
+      try {
+        if (!window.indexedDB) { finish(); return; }
+        req = window.indexedDB.open(DB_NAME, 1);
+      } catch (e) { finish(); return; }
+
+      req.onupgradeneeded = function () {
+        const d = req.result;
+        if (!d.objectStoreNames.contains(DB_STORE)) d.createObjectStore(DB_STORE, { keyPath: 'id' });
+      };
+      req.onerror = function () { finish(); };
+      req.onsuccess = function () {
+        const d = req.result;
+        if (done) { try { d.close(); } catch (e) { /* yok say */ } return; }
+        try {
+          const cur = d.transaction(DB_STORE, 'readonly').objectStore(DB_STORE).openCursor();
+          cur.onsuccess = function () {
+            const c = cur.result;
+            if (c) {
+              const r = c.value;
+              if (r && r.id && r.bytes) cache[r.id] = r;
+              c.continue();
+            } else {
+              db = d;
+              finish();
+            }
+          };
+          cur.onerror = function () { finish(); };
+        } catch (e) { finish(); }
+      };
+    });
+  }
+
+  // Yazma: IndexedDB'ye yazılabildiyse true (bellekteki kopya her durumda güncel)
+  function write(fn) {
+    if (!db) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      try {
+        const tx = db.transaction(DB_STORE, 'readwrite');
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { resolve(false); };
+        tx.onabort = function () { resolve(false); };
+        fn(tx.objectStore(DB_STORE));
+      } catch (e) { resolve(false); }
+    });
+  }
+
+  return {
+    init: init,
+    get persistent() { return !!db; },
+    list: function () {
+      return Object.keys(cache).map(function (k) { return cache[k]; })
+        .sort(function (a, b) { return b.added - a.added; });
+    },
+    get: function (id) { return cache[id] || null; },
+    put: function (rec) {
+      cache[rec.id] = rec;
+      return write(function (s) { s.put(rec); });
+    },
+    rename: function (id, name) {
+      const rec = cache[id];
+      if (!rec) return Promise.resolve(false);
+      rec.name = name;
+      return write(function (s) { s.put(rec); });
+    },
+    remove: function (id) {
+      delete cache[id];
+      return write(function (s) { s['delete'](id); });
+    }
+  };
+}
+
+/* --- 9c) Şarkı başına ayarlar (localStorage) --- */
+
+function createSettingsStore() {
+  let ok = false;
+  try {
+    const k = 'oynatici.deneme';
+    window.localStorage.setItem(k, '1');
+    window.localStorage.removeItem(k);
+    ok = true;
+  } catch (e) { /* localStorage yok: ayarlar saklanmaz */ }
+
+  function read(key) {
+    if (!ok) return null;
+    try {
+      const v = window.localStorage.getItem(key);
+      return v ? JSON.parse(v) : null;
+    } catch (e) { return null; }
+  }
+
+  function writeKey(key, value) {
+    if (!ok) return;
+    try { window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value)); } catch (e) { /* dolu vb. */ }
+  }
+
+  return {
+    /** { rate, loop: {a, b, on}, hands, pos } ya da null */
+    load: function (id) { return read(SETTINGS_KEY_PREFIX + id); },
+    save: function (id, patch) {
+      if (!ok) return;
+      const cur = read(SETTINGS_KEY_PREFIX + id) || {};
+      Object.keys(patch).forEach(function (k) { cur[k] = patch[k]; });
+      writeKey(SETTINGS_KEY_PREFIX + id, cur);
+    },
+    remove: function (id) {
+      if (!ok) return;
+      try { window.localStorage.removeItem(SETTINGS_KEY_PREFIX + id); } catch (e) { /* yok say */ }
+    },
+    get lastSong() {
+      if (!ok) return null;
+      try { return window.localStorage.getItem(LAST_SONG_KEY); } catch (e) { return null; }
+    },
+    set lastSong(id) { writeKey(LAST_SONG_KEY, String(id)); }
+  };
+}
+
+/* --- 9d) Arayüz --- */
+
+// body'de "modal-open": kütüphane ya da diyalog açık → klavye kısayolları susar
+const modalState = {
+  library: false,
+  dialog: false,
+  set: function (which, on) {
+    this[which] = on;
+    document.body.className = (this.library || this.dialog) ? 'modal-open' : '';
+  }
+};
+
+/** Sayfa içi diyalog (confirm()/prompt() yerine). open() → Promise. */
+function createDialog() {
+  const $ = function (id) { return document.getElementById(id); };
+  const root = $('dialog');
+  const titleEl = $('dialogTitle');
+  const textEl = $('dialogText');
+  const input = $('dialogInput');
+  const okBtn = $('dialogOk');
+  const cancelBtn = $('dialogCancel');
+  let resolver = null;
+  let isOpen = false;
+  let withInput = false;
+
+  function close(result) {
+    if (!isOpen) return;
+    isOpen = false;
+    root.hidden = true;
+    modalState.set('dialog', false);
+    try { input.blur(); } catch (e) { /* yok say */ }
+    const r = resolver;
+    resolver = null;
+    if (r) r(result);
+  }
+
+  /**
+   * o: { title, text?, input? (başlangıç değeri: varsa yazı alanı görünür),
+   *      okText?, danger? } → Promise(true | yazılan metin | null = vazgeçildi)
+   */
+  function open(o) {
+    if (isOpen) close(null);
+    isOpen = true;
+    titleEl.textContent = o.title;
+    textEl.textContent = o.text || '';
+    textEl.hidden = !o.text;
+    withInput = typeof o.input === 'string';
+    input.hidden = !withInput;
+    input.value = withInput ? o.input : '';
+    okBtn.textContent = o.okText || 'Tamam';
+    okBtn.className = 'dbtn ' + (o.danger ? 'is-danger' : 'is-primary');
+    root.hidden = false;
+    modalState.set('dialog', true);
+    if (withInput) {
+      input.focus();
+      try { input.setSelectionRange(0, input.value.length); } catch (e) { /* yok say */ }
+    } else {
+      cancelBtn.focus();
+    }
+    return new Promise(function (resolve) { resolver = resolve; });
+  }
+
+  okBtn.addEventListener('click', function () { close(withInput ? input.value : true); });
+  cancelBtn.addEventListener('click', function () { close(null); });
+  root.addEventListener('click', function (e) { if (e.target === root) close(null); });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); close(input.value); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (isOpen && (e.key === 'Escape' || e.key === 'Esc')) { e.stopPropagation(); close(null); }
+  }, true);
+
+  return {
+    open: open,
+    get isOpen() { return isOpen; }
+  };
+}
+
+const ICON_PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M10 7V4.8h4V7M6.5 7l1 12.5h9l1-12.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="M10.2 10.5v6M13.8 10.5v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+
+/**
+ * "Şarkılar" ekranı. opts:
+ *   store, sample: { id, name, duration },
+ *   onOpen(id), onRename(id), onDelete(id), onFiles(fileList)
+ */
+function createLibrary(opts) {
+  const $ = function (id) { return document.getElementById(id); };
+  const root = $('library');
+  const listEl = $('libList');
+  const emptyEl = $('libEmpty');
+  const msgEl = $('libMsg');
+  const noteEl = $('libStorageNote');
+  const fileInput = $('fileInput');
+  const songsBtn = $('songsBtn');
+  let isOpen = false;
+  let currentId = null;
+
+  // iOS'ta accept, Dosyalar'daki MIDI dosyalarını soluk (seçilemez) yapabiliyor:
+  // orada accept yok, tür içerikten (MThd) anlaşılıyor. Bilgisayarda filtre var.
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!isIOS) fileInput.setAttribute('accept', '.mid,.midi,audio/midi,audio/x-midi');
+
+  fileInput.addEventListener('change', function () {
+    const files = fileInput.files;
+    if (files && files.length) opts.onFiles(files);
+    fileInput.value = '';                              // aynı dosya yeniden seçilebilsin
+  });
+
+  function setOpen(open) {
+    isOpen = open;
+    root.className = 'library' + (open ? ' is-open' : '');
+    root.setAttribute('aria-hidden', open ? 'false' : 'true');
+    songsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    modalState.set('library', open);
+    if (open) render();
+    else clearMessage();
+  }
+
+  songsBtn.addEventListener('click', function () { setOpen(!isOpen); });
+  $('libClose').addEventListener('click', function () { setOpen(false); });
+  document.addEventListener('keydown', function (e) {
+    if (isOpen && !modalState.dialog && (e.key === 'Escape' || e.key === 'Esc')) setOpen(false);
+  });
+
+  function showMessage(text, kind) {
+    msgEl.textContent = text;
+    msgEl.className = 'lib-msg' + (kind === 'error' ? ' is-error' : '');
+    msgEl.hidden = false;
+  }
+
+  function clearMessage() {
+    msgEl.hidden = true;
+    msgEl.textContent = '';
+  }
+
+  function makeItem(entry, isSample) {
+    const li = document.createElement('li');
+    li.className = 'lib-item' + (entry.id === currentId ? ' is-current' : '');
+
+    const main = document.createElement('button');
+    main.type = 'button';
+    main.className = 'lib-open';
+    const name = document.createElement('span');
+    name.className = 'lib-name';
+    name.textContent = entry.name;
+    const meta = document.createElement('span');
+    meta.className = 'lib-meta';
+    meta.textContent = formatTime(entry.duration) + ' · ' +
+      (isSample ? 'Örnek şarkı' : 'Eklendi: ' + formatDateTr(entry.added));
+    main.appendChild(name);
+    main.appendChild(meta);
+    if (entry.id === currentId) {
+      const tag = document.createElement('span');
+      tag.className = 'lib-tag';
+      tag.textContent = 'Açık';
+      main.appendChild(tag);
+    }
+    main.setAttribute('aria-label', entry.name + ', ' + formatTime(entry.duration) +
+      (entry.id === currentId ? ', açık' : '') + '. Aç');
+    main.addEventListener('click', function () { opts.onOpen(entry.id); });
+    li.appendChild(main);
+
+    if (!isSample) {
+      const ren = document.createElement('button');
+      ren.type = 'button';
+      ren.className = 'lib-icon';
+      ren.innerHTML = ICON_PENCIL;
+      ren.setAttribute('aria-label', 'Yeniden adlandır: ' + entry.name);
+      ren.addEventListener('click', function () { opts.onRename(entry.id); });
+      li.appendChild(ren);
+
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'lib-icon is-danger';
+      del.innerHTML = ICON_TRASH;
+      del.setAttribute('aria-label', 'Sil: ' + entry.name);
+      del.addEventListener('click', function () { opts.onDelete(entry.id); });
+      li.appendChild(del);
+    }
+    return li;
+  }
+
+  function render() {
+    const songs = opts.store.list();
+    listEl.innerHTML = '';
+    songs.forEach(function (rec) { listEl.appendChild(makeItem(rec, false)); });
+    emptyEl.hidden = songs.length > 0;
+    listEl.hidden = songs.length === 0;
+
+    const sampleList = $('libSample');
+    sampleList.innerHTML = '';
+    sampleList.appendChild(makeItem(opts.sample, true));
+
+    noteEl.hidden = opts.store.persistent;
+  }
+
+  /* --- Bilgisayarda sürükle-bırak: sayfanın herhangi bir yerine --- */
+  const dropHint = $('dropHint');
+  let dragDepth = 0;
+
+  function hasFiles(e) {
+    const types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') >= 0;
+  }
+
+  document.addEventListener('dragenter', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth++;
+    dropHint.hidden = false;
+  });
+  document.addEventListener('dragover', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = 'copy'; } catch (err) { /* yok say */ }
+  });
+  document.addEventListener('dragleave', function (e) {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) dropHint.hidden = true;
+  });
+  document.addEventListener('drop', function (e) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    dropHint.hidden = true;
+    if (e.dataTransfer.files && e.dataTransfer.files.length) opts.onFiles(e.dataTransfer.files);
+  });
+
+  return {
+    open: function () { setOpen(true); },
+    close: function () { setOpen(false); },
+    get isOpen() { return isOpen; },
+    render: render,
+    showMessage: showMessage,
+    clearMessage: clearMessage,
+    setCurrent: function (id) {
+      currentId = id;
+      if (isOpen) render();
+    }
+  };
+}
+
+
+/* ---------------------------------------------------------------------
+   8) Başlatma, şarkı değiştirme ve çizim döngüsü
+
+   Ses motoru, saat, planlayıcı, çizici, kontroller ve ayarlar paneli
+   BİR KEZ kurulur (DOM dinleyicileri iki kez bağlanmaz). Şarkı değişince
+   openSong() bunlara yeni şarkıyı verir: scheduler.setSong,
+   renderer.setSong (tuş aralığı), timeline yerinde güncellenir,
+   panel.setState ile şarkının kayıtlı ayarları yüklenir.
+   --------------------------------------------------------------------- */
+
+const SILENT_HINT_KEY = 'oynatici.sessizModIpucu';
+const POSITION_SAVE_INTERVAL = 3000;   // çalarken konum kaç ms'de bir kaydedilir
+
+const DELAY_KEY = 'oynatici.sesGecikmesi';
+const DELAY_MAX = 1500;                // ms
+const DELAY_STEP = 10;
+// 950: kullanıcının iPhone'unda ekran kaydından ölçülen gerçek gecikme (~0,97 sn; Safari 16 ms bildiriyor)
+const DELAY_PRESETS = [0, 300, 600, 950];
+const TEST_GAP = 2;                    // gecikme ölçümü: tıklar arası (sn)
+const TEST_CLICKS = 8;
+
+/** "Ses gecikmesi" ayarı: şarkıya değil cihaza ait (Bluetooth), o yüzden tek kayıt. */
+function createDelayControl(engine, pauseSong) {
+  const $ = function (id) { return document.getElementById(id); };
+  const slider = $('delaySlider');
+  let ms = 0;
+  try { ms = Number(window.localStorage.getItem(DELAY_KEY)) || 0; } catch (e) { /* yok say */ }
+
+  function set(value) {
+    ms = clamp(Math.round(value / DELAY_STEP) * DELAY_STEP, 0, DELAY_MAX);
+    engine.setUserDelay(ms / 1000);
+    try { window.localStorage.setItem(DELAY_KEY, String(ms)); } catch (e) { /* yok say */ }
+    render();
+  }
+
+  const chips = DELAY_PRESETS.map(function (v) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = String(v);
+    b.setAttribute('aria-label', 'Ses gecikmesi ' + v + ' milisaniye');
+    b.addEventListener('click', function () { set(v); });
+    $('delayChips').appendChild(b);
+    return { el: b, v: v };
+  });
+
+  function render() {
+    const pct = (ms / DELAY_MAX * 100).toFixed(2) + '%';
+    $('delayFill').style.width = pct;
+    $('delayThumb').style.left = pct;
+    $('delayValue').textContent = ms + ' ms';
+    slider.setAttribute('aria-valuenow', String(ms));
+    slider.setAttribute('aria-valuetext', ms + ' milisaniye');
+    chips.forEach(function (c) { c.el.className = 'chip' + (c.v === ms ? ' is-on' : ''); });
+  }
+
+  function fromX(x) {
+    const r = slider.getBoundingClientRect();
+    set(clamp((x - r.left) / Math.max(1, r.width), 0, 1) * DELAY_MAX);
+  }
+  bindDrag(slider, {
+    start: function (x) { slider.className = 'slider is-dragging'; fromX(x); },
+    move: fromX,
+    end: function () { slider.className = 'slider'; }
+  });
+  slider.addEventListener('keydown', function (e) {
+    let d = 0;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') d = -DELAY_STEP;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') d = DELAY_STEP;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    set(ms + d);
+  });
+  set(ms);
+
+  /* --- "Sesi ölç": düzenli tıklar çalar, kullanıcı duydukça dokunur --- */
+  const testBtn = $('delayTest');
+  const testMsg = $('delayTestMsg');
+  let test = null;   // { start, taps, timer }
+
+  function finishTest() {
+    const taps = test.taps.slice().sort(function (a, b) { return a - b; });
+    clearInterval(test.timer);
+    test = null;
+    testBtn.className = 'delay-test';
+    testBtn.textContent = 'Tekrar ölç';
+    if (taps.length < 4) { testMsg.textContent = 'Yeterince dokunuş olmadı. Her tıkta bir kez dokun.'; return; }
+    const mid = taps[Math.floor(taps.length / 2)];
+    const spread = taps[Math.floor(taps.length * 0.75)] - taps[Math.floor(taps.length * 0.25)];
+    if (spread > 0.15) { testMsg.textContent = 'Dokunuşlar çok dağınık çıktı, ayar değişmedi. Bir daha dene.'; return; }
+    set(mid * 1000);
+    testMsg.textContent = 'Ölçülen: ' + Math.round(mid * 1000) + ' ms. Ayar ' + ms + ' ms yapıldı.';
+  }
+
+  function onTestTap(e) {
+    e.preventDefault();
+    if (test) {
+      const t = engine.rawAudibleTime() - test.start;
+      const i = Math.floor((t + 0.2) / TEST_GAP);       // -0,2 .. +1,8 sn arası o tıka sayılır
+      if (i >= 2 && i < TEST_CLICKS) test.taps.push(t - i * TEST_GAP);   // ilk iki tık alışma
+      return;
+    }
+    engine.unlock();
+    pauseSong();
+    engine.stopAll();
+    testBtn.className = 'delay-test is-on';
+    testBtn.textContent = 'Piyano sesini duydukça buraya dokun';
+    testMsg.textContent = 'Ritme uy: ses geldiği anda dokun.';
+    test = { start: null, taps: [], timer: null };
+    const cur = test;
+    const asked = performance.now();
+    cur.timer = setInterval(function () {
+      const ctx = engine.context;
+      if (cur.start === null) {
+        if (ctx.state === 'running') {
+          cur.start = ctx.currentTime + 1;
+          for (let i = 0; i < TEST_CLICKS; i++) engine.playClick(cur.start + i * TEST_GAP);
+        } else if (performance.now() - asked > 4000) finishTest();
+      } else if (engine.rawAudibleTime() > cur.start + TEST_CLICKS * TEST_GAP) finishTest();
+    }, 100);
+  }
+  // Dokunma anı önemli: click yerine touchstart / mousedown
+  testBtn.addEventListener('touchstart', onTestTap, { passive: false });
+  testBtn.addEventListener('mousedown', onTestTap);
+
+  /* --- Teknik satır: sorun olursa ekran görüntüsünden okunur --- */
+  let c0 = 0, p0 = 0;
+  setInterval(function () {
+    const ctx = engine.context;
+    const now = performance.now();
+    if (ctx.state !== 'running') { p0 = 0; return; }
+    if (!p0) { p0 = now; c0 = ctx.currentTime; return; }
+    if ($('sheet').className.indexOf('is-open') < 0) return;
+    const st = engine.stats;
+    const on = engine.onsetRange();
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    const msOf = function (v) { return typeof v === 'number' ? Math.round(v * 1000) : '-'; };
+    $('delayInfo').textContent = 'hz ' + ctx.sampleRate + ' · temel ' + msOf(ctx.baseLatency) +
+      ' · çıkış ' + msOf(ctx.outputLatency) +
+      ' · damga ' + (ts && ts.performanceTime > 0 ? msOf(ctx.currentTime - ts.contextTime - (now - ts.performanceTime) / 1000) : '-') +
+      ' · saat farkı ' + msOf((now - p0) / 1000 - (ctx.currentTime - c0)) + '/' + Math.round((now - p0) / 1000) + 'sn' +
+      ' · geç nota ' + st.late + '/' + st.notes + ' (en çok ' + msOf(st.maxLate) + ')' +
+      (on ? ' · kayıt başı ' + msOf(on.min) + '–' + msOf(on.max) : '') +
+      (engine.usingSynth ? ' · basit ses' : '');
+  }, 500);
+}
+
+(function start() {
+  const canvas = document.getElementById('roll');
+  const sampleSong = prepareSong(buildSampleSong());
+  let song = sampleSong;
+
+  const engine = createAudioEngine();
+  const clock = createClock(engine);
+  const practice = createPracticeState();
+  const scheduler = createScheduler(clock, engine, song, practice);
+  const renderer = createRenderer(canvas, song, clock, practice);
+  const timeline = { start: -LEAD_IN, end: song.endTime + TAIL };   // şarkı değişince yerinde güncellenir
+  const controls = createControls(clock, engine, timeline);
+  createDelayControl(engine, controls.pauseQuietly);
+  const panel = createPracticePanel({
+    clock: clock, scheduler: scheduler, practice: practice, timeline: timeline, controls: controls
+  });
+  const settings = createSettingsStore();
+  const store = createSongStore();
+  const dialog = createDialog();
+
+  let currentId = null;
+  let restoring = false;     // ayarlar yüklenirken kayda yazma
+  let loadToken = 0;         // eski şarkının geç biten yüklemesi yeni şarkıyı "hazır" yapmasın
+
+  const library = createLibrary({
+    store: store,
+    sample: { id: SAMPLE_SONG_ID, name: sampleSong.title, duration: sampleSong.endTime },
+    onOpen: function (id) {
+      if (id === currentId) { library.close(); return; }
+      if (openSong(id)) library.close();
+    },
+    onRename: renameSong,
+    onDelete: deleteSong,
+    onFiles: addFiles
+  });
+
+  // Renkleri tek kaynaktan CSS'e de aktar (başlıktaki renk noktaları, zaman çubuğu)
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--right', THEME.hands.right.base);
+  rootStyle.setProperty('--left', THEME.hands.left.base);
+
+  /* --- Şarkı başına ayarlar ve konum --- */
+
+  panel.onChange(function (s) {
+    if (restoring || !currentId) return;
+    settings.save(currentId, { rate: s.rate, loop: s.loop, hands: s.hands });
+  });
+
+  function savePosition() {
+    if (restoring || !currentId) return;
+    settings.save(currentId, { pos: Math.round(clock.currentTime * 100) / 100 });
+  }
+
+  clock.onChange(function (kind) {
+    if (kind === 'hard' && !clock.playing) savePosition();   // duraklatınca / atlayınca
+  });
+  setInterval(function () { if (clock.playing) savePosition(); }, POSITION_SAVE_INTERVAL);
+  window.addEventListener('pagehide', savePosition);
+
+  /* --- Şarkı açma / değiştirme --- */
+
+  /** Şarkıyı açar. Kayıt okunamazsa false döner ve önceki şarkı kalır. */
+  function openSong(id) {
+    let next;
+    if (id === SAMPLE_SONG_ID) {
+      next = sampleSong;
+    } else {
+      const rec = store.get(id);
+      if (!rec) return false;
+      try {
+        next = songFromMidiBytes(rec.bytes, rec.name);
+      } catch (e) {
+        library.open();
+        library.showMessage(midiErrorText(e, rec.name), 'error');
+        return false;
+      }
+    }
+
+    // Önceki şarkı: konumunu kaydet, geri sayımı ve sesi durdur
+    savePosition();
+    controls.pauseQuietly();
+
+    song = next;
+    currentId = id;
+    restoring = true;
+    scheduler.setSong(song);           // askıda ses kalmaz (stopAll)
+    renderer.setSong(song);            // görünen tuş aralığı yeni şarkıya göre
+    timeline.start = -LEAD_IN;
+    timeline.end = song.endTime + TAIL;
+    controls.setTimeline();
+    document.getElementById('songTitle').textContent = song.title;
+
+    clock.setLoop(null, null);
+    clock.seek(timeline.start);
+    const saved = settings.load(id) || {};
+    panel.setState({
+      rate: typeof saved.rate === 'number' ? saved.rate : 100,
+      loop: saved.loop || { a: null, b: null, on: false },
+      hands: saved.hands || HANDS_BOTH
+    });
+    // Kalınan yer (şarkının sonundaysa baştan başlar)
+    if (typeof saved.pos === 'number' && saved.pos > timeline.start + 0.5 && saved.pos < timeline.end - TAIL - 0.5) {
+      clock.seek(saved.pos);
+    }
+    restoring = false;
+
+    settings.lastSong = id;
+    library.setCurrent(id);
+
+    // Piyano örnekleri: yalnız eksik kayıtlar iner (önbellekli)
+    controls.beginLoading();
+    const token = ++loadToken;
+    engine.loadForNotes(song.notes, function (done, total) {
+      if (token === loadToken) controls.setLoading(done, total);
+    }).then(function (mode) {
+      if (token === loadToken) controls.setReady(mode);
+    });
+    return true;
+  }
+
+  /* --- Ekle / yeniden adlandır / sil --- */
+
+  function newId() {
+    return 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  }
+
+  // Tek dosya: okunur, denetlenir, kaydedilir → { id, name, saved }
+  function addFile(file) {
+    if (file.size > MAX_MIDI_BYTES) return Promise.reject(midiError('tooBig'));
+    return readFileBytes(file).then(function (buffer) {
+      const name = songNameFromFile(file.name);
+      const parsed = songFromMidiBytes(buffer, name);   // hatalıysa burada fırlatır
+      const rec = {
+        id: newId(), name: name, fileName: file.name, added: Date.now(),
+        duration: parsed.endTime, bytes: buffer
+      };
+      return store.put(rec).then(function (saved) { return { id: rec.id, name: name, saved: saved }; });
+    });
+  }
+
+  function addFiles(fileList) {
+    const files = Array.prototype.slice.call(fileList);
+    if (!files.length) return;
+    library.open();
+    library.clearMessage();
+    const errors = [];
+    let last = null;
+    let unsaved = false;
+    let chain = Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () { return addFile(file); }).then(function (r) {
+        last = r;
+        if (!r.saved) unsaved = true;
+      }, function (err) {
+        if (!err || !err.midiCode) console.warn('MIDI okunamadı:', err);
+        errors.push(midiErrorText(err, file.name));
+      });
+    });
+    chain.then(function () {
+      library.render();
+      if (errors.length) library.showMessage(errors.join('\n'), 'error');
+      if (!last) return;
+      openSong(last.id);
+      if (!errors.length) library.close();
+      controls.showToast(unsaved
+        ? '“' + last.name + '” açıldı. Bu tarayıcı kalıcı kaydedemiyor; sayfa kapanınca listeden silinir.'
+        : '“' + last.name + '” eklendi.', unsaved ? 7000 : 3000, false);
+    });
+  }
+
+  function renameSong(id) {
+    const rec = store.get(id);
+    if (!rec) return;
+    dialog.open({ title: 'Yeniden adlandır', input: rec.name, okText: 'Kaydet' }).then(function (value) {
+      if (value === null) return;
+      const name = String(value).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, MAX_NAME_LENGTH);
+      if (!name || name === rec.name) return;
+      store.rename(id, name);
+      if (id === currentId) {
+        song.title = name;
+        document.getElementById('songTitle').textContent = name;
+      }
+      library.render();
+    });
+  }
+
+  function deleteSong(id) {
+    const rec = store.get(id);
+    if (!rec) return;
+    dialog.open({
+      title: 'Şarkı silinsin mi?',
+      text: '“' + rec.name + '” listeden silinecek. Dosyanın kendisi (Dosyalar\'daki) silinmez.',
+      okText: 'Sil',
+      danger: true
+    }).then(function (ok) {
+      if (!ok) return;
+      store.remove(id);
+      if (id === currentId) openSong(SAMPLE_SONG_ID);   // önce geç: openSong eski şarkının konumunu yazar
+      settings.remove(id);
+      library.render();
+    });
+  }
+
+  /* --- Açılış: son açılan şarkı ya da örnek --- */
+
+  store.init().then(function () {
+    const last = settings.lastSong;
+    if (!(last && last !== SAMPLE_SONG_ID && store.get(last) && openSong(last))) openSong(SAMPLE_SONG_ID);
+    if (library.isOpen) library.render();
+  });
+
+  // iOS: AudioContext yalnızca bir dokunuşla açılır → her dokunuşta dene (ucuz)
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach(function (type) {
+    document.addEventListener(type, function () { engine.unlock(); }, true);
+  });
+
+  // İlk açılışta sessiz mod ipucu
+  let hintSeen = false;
+  try { hintSeen = window.localStorage.getItem(SILENT_HINT_KEY) === '1'; } catch (e) { /* yok say */ }
+  if (!hintSeen) {
+    controls.showToast('Ses gelmiyorsa telefonun sessiz modunu kapat.', 9000);
+    try { window.localStorage.setItem(SILENT_HINT_KEY, '1'); } catch (e) { /* yok say */ }
+  }
+
+  // Arka plana geçince ya da ses sistemi kesilince duraklat
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) controls.pauseQuietly();
+  });
+  engine.context.onstatechange = function () {
+    if (engine.context.state !== 'running' && clock.playing) controls.pauseQuietly();
+  };
+
+  // Ekran boyutu / yön değişince yeniden ölç
+  let resizeQueued = false;
+  function queueResize() {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(function () {
+      resizeQueued = false;
+      renderer.resize();
+    });
+  }
+  window.addEventListener('resize', queueResize);
+  window.addEventListener('orientationchange', queueResize);
+  if (window.ResizeObserver) new ResizeObserver(queueResize).observe(canvas);
+  renderer.resize();
+
+  // iOS Safari: iki parmakla zoom ve çift dokunma zoom'unu engelle
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+
+  function frame() {
+    const now = clock.currentTime;
+    controls.update(now);
+    renderer.draw(clock.currentTime);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Sonraki adımlar ve hata ayıklama için
+  window.oynatici = {
+    get song() { return song; },
+    get currentId() { return currentId; },
+    clock: clock, renderer: renderer,
+    engine: engine, scheduler: scheduler, controls: controls, timeline: timeline,
+    practice: practice, panel: panel,
+    library: library, store: store, settings: settings, openSong: openSong,
+    parseMidi: parseMidi
+  };
+})();
+
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('sw:', e); });
+  }
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(function () { /* yok say */ });
+  }
+</script>
+</body>
+</html>
