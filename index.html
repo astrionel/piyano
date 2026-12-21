@@ -1795,16 +1795,18 @@ const THEME = {
   hands: {
     right: {
       base: '#ff81d4',     // düşen nota (beyaz tuş)
-      deep: '#de70b8',     // düşen nota (siyah tuş)
+      deep: '#cf68ac',     // düşen nota (siyah tuş): bir tık koyu
       bright: '#ffb3e5',   // çalınan nota
+      brightDeep: '#e39fcb', // çalınan nota (siyah tuş)
       keyWhite: '#ff9ddd', // yanan beyaz tuş
       keyBlack: '#d96eb4', // yanan siyah tuş
       glow: 'rgba(255, 129, 212, '
     },
     left: {
       base: '#5b21ff',
-      deep: '#7240ff',
+      deep: '#4a1ad1',
       bright: '#9d7aff',
+      brightDeep: '#8566dc',
       keyWhite: '#7f52ff',
       keyBlack: '#5b21ff',
       glow: 'rgba(91, 33, 255, '
@@ -2771,7 +2773,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
       ctx.shadowBlur = 14;
     }
     roundRectPath(ctx, x, yTop, w, h, r, clipped ? 0 : r);
-    ctx.fillStyle = (active && !muted) ? colors.bright : (note.isBlack ? colors.deep : colors.base);
+    ctx.fillStyle = (active && !muted) ? (note.isBlack ? colors.brightDeep : colors.bright)
+      : (note.isBlack ? colors.deep : colors.base);
     ctx.fill();
     ctx.shadowBlur = 0;
 
