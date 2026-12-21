@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0d0f0f">
+  <meta name="theme-color" content="#111414">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
@@ -15,7 +15,7 @@
    --right / --left değişkenleri oradan ayarlanır. */
 
 :root {
-  --bg: #0d0f0f;
+  --bg: #111414;                      /* çubuklarla aynı: kenarda ton farkı kalmasın */
   --text: #e8ecf4;
   --right: #ff81d4;
   --left: #5b21ff;
@@ -52,17 +52,17 @@ body {
   left: 0;
 }
 
-/* Sahne çentiğin altında başlar, ekranın en altına kadar iner. Alt çizgi ve yuvarlak köşeler için
-   dik ekranda düğme çubuğu, yatayda panel, her ikisinde liste kendi içinde boşluk bırakır. */
+/* Sahne bütün ekranı kaplar, renkler kenara kadar gider. Çentik, saat, alt çizgi ve yuvarlak
+   köşeler için payı (--safe-*) her parça kendi içinde bırakır. */
 #stage {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   left: 0;
-  top: env(safe-area-inset-top, 0px);
-  right: env(safe-area-inset-right, 0px);
-  left: env(safe-area-inset-left, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 #stage {
@@ -90,7 +90,7 @@ html.home-screen {
 
 .topbar {
   flex: 0 0 auto;
-  padding: 8px 12px 6px;
+  padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 6px calc(12px + var(--safe-left));
   background: #111414;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   position: relative;
@@ -309,18 +309,23 @@ html.home-screen {
 
 /* ---------- Düşen notalar alanı ---------- */
 
+/* Zemin, tuvaldekiyle aynı geçiş (değerleri app.js resize() verir): yan yatınca çentik
+   tarafındaki boşluk tuvalin devamı gibi görünür. */
 .roll-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
+  background:
+    linear-gradient(rgba(13, 15, 15, 0.95), rgba(13, 15, 15, 0) 44px),
+    linear-gradient(var(--roll-top, #0d0f0f), var(--roll-bottom, #202526) var(--kb-top, 75%));
 }
 
 #roll {
   position: absolute;
   top: 0;
-  left: 0;
+  left: var(--safe-left);
   display: block;
-  width: 100%;
+  width: calc(100% - var(--safe-left) - var(--safe-right));
   height: 100%;
 }
 
@@ -452,7 +457,7 @@ html.home-screen {
   appearance: none;
   position: absolute;
   top: 0;
-  right: 0;
+  right: var(--safe-right);
   z-index: 3;
   min-height: 44px;                   /* dokunma alanı; görünen hap daha küçük */
   padding: 14px 18px 14px 16px;
@@ -909,7 +914,7 @@ html.home-screen {
   .topbar {
     display: flex;
     align-items: center;
-    padding: 4px 12px;
+    padding: calc(4px + var(--safe-top)) calc(12px + var(--safe-right)) 4px calc(12px + var(--safe-left));
   }
 
   .hud {
@@ -959,10 +964,10 @@ html.home-screen {
   .sheet {
     top: 0;
     left: auto;
-    width: 360px;
+    width: calc(360px + var(--safe-right));
     max-width: 62%;
     max-height: none;
-    padding: 2px 14px 10px;
+    padding: 2px calc(14px + var(--safe-right)) 10px 14px;
     padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     border-top: 0;
     border-left: 1px solid rgba(255, 255, 255, 0.1);
@@ -1054,10 +1059,10 @@ html.home-screen {
 
 .lib-inner {
   position: absolute;
-  top: 0;
+  top: var(--safe-top);
   bottom: 0;
-  left: 0;
-  right: 0;
+  left: var(--safe-left);
+  right: var(--safe-right);
   max-width: 640px;
   margin: 0 auto;
   display: flex;
@@ -2672,6 +2677,12 @@ function createRenderer(canvas, initialSong, clock, practice) {
     // Düşme alanının yüksekliğine göre kaç saniye ilerisi görünecek
     lookahead = Math.min(MAX_LOOKAHEAD, Math.max(MIN_LOOKAHEAD, kbTop / TARGET_FALL_SPEED));
     pps = kbTop / lookahead;
+
+    // Tuvalin yanlarında kalan zemin (yatayda çentik payı) aynı geçişi kullansın
+    const wrapStyle = canvas.parentNode.style;
+    wrapStyle.setProperty('--roll-top', THEME.bgTop);
+    wrapStyle.setProperty('--roll-bottom', THEME.bgBottom);
+    wrapStyle.setProperty('--kb-top', kbTop + 'px');
 
     bgGradient = ctx.createLinearGradient(0, 0, 0, kbTop);
     bgGradient.addColorStop(0, THEME.bgTop);
