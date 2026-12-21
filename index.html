@@ -2778,9 +2778,9 @@ function createRenderer(canvas, initialSong, clock, practice) {
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // İnce açık kenar: notalar arka plandan ve birbirinden net ayrılsın
+    // İnce koyu kenar: zeminde görünmez, yalnız üst üste binen komşu notaları ayırır
     ctx.lineWidth = 1;
-    ctx.strokeStyle = (active && !muted) ? 'rgba(255, 255, 255, 0.75)' : 'rgba(255, 255, 255, 0.28)';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
     roundRectPath(ctx, x + 0.5, yTop + 0.5, w - 1, h - 1, r, clipped ? 0 : r);
     ctx.stroke();
     ctx.globalAlpha = 1;
