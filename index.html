@@ -309,23 +309,21 @@ html.home-screen {
 
 /* ---------- Düşen notalar alanı ---------- */
 
-/* Zemin, tuvaldekiyle aynı geçiş (değerleri app.js resize() verir): yan yatınca çentik
-   tarafındaki boşluk tuvalin devamı gibi görünür. */
+/* Tuval kenardan kenara; yan dolgu yalnız çentik payını app.js'e bildirir (buildKeyboardLayout):
+   şarkının tuşları payın içinde kalır, pay fazladan tuşlarla dolar. */
 .roll-wrap {
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  background:
-    linear-gradient(rgba(13, 15, 15, 0.95), rgba(13, 15, 15, 0) 44px),
-    linear-gradient(var(--roll-top, #0d0f0f), var(--roll-bottom, #202526) var(--kb-top, 75%));
+  padding: 0 var(--safe-right) 0 var(--safe-left);
 }
 
 #roll {
   position: absolute;
   top: 0;
-  left: var(--safe-left);
+  left: 0;
   display: block;
-  width: calc(100% - var(--safe-left) - var(--safe-right));
+  width: 100%;
   height: 100%;
 }
 
@@ -1818,7 +1816,8 @@ const MIDI_LOWEST = 21;           // A0, 88 tuşlu piyanonun ilk tuşu
 const MIDI_HIGHEST = 108;         // C8, son tuşu
 const MIDDLE_C = 60;              // orta Do
 
-const RANGE_PADDING = 2;          // şarkı aralığının iki yanına bırakılan yarım ton
+const RANGE_PADDING = 2;          // şarkı aralığının iki yanına bırakılan yarım ton (dik ekranda 0)
+const NARROW_KEY = 22;            // beyaz tuş bundan darsa (px) notalar tuşu doldurur, okunaklı kalsın
 const MIN_WHITE_KEYS = 15;        // çok dar parçalarda tuşlar aşırı büyümesin
 
 // Gerçek piyano oranları (beyaz tuşa göre)
@@ -2566,9 +2565,9 @@ function countWhiteKeys(lo, hi) {
  * Görünen tuş aralığı: şarkının en düşük/yüksek notası + pay,
  * beyaz tuşla başlar ve biter, 88 tuşun dışına taşmaz.
  */
-function computeVisibleRange(lowest, highest) {
-  let lo = Math.max(MIDI_LOWEST, lowest - RANGE_PADDING);
-  let hi = Math.min(MIDI_HIGHEST, highest + RANGE_PADDING);
+function computeVisibleRange(lowest, highest, padding) {
+  let lo = Math.max(MIDI_LOWEST, lowest - padding);
+  let hi = Math.min(MIDI_HIGHEST, highest + padding);
   while (isBlackKey(lo)) lo--;   // A0 ve C8 beyaz olduğu için sınır aşılmaz
   while (isBlackKey(hi)) hi++;
 
@@ -2583,23 +2582,29 @@ function computeVisibleRange(lowest, highest) {
 /**
  * Tuş konumları (CSS piksel). Notalar da aynı x/genişlik değerlerini
  * kullandığı için tuşlarla birebir hizalı düşer.
+ * padLeft/padRight: çentik ve yuvarlak köşe payı. Şarkının tuşları bu payın içinde kalır;
+ * pay, klavye ekran kenarına kadar sürsün diye fazladan tuşlarla dolar (orası kırpılabilir).
  */
-function buildKeyboardLayout(range, width) {
+function buildKeyboardLayout(range, width, padLeft, padRight) {
+  const whiteW = (width - padLeft - padRight) / countWhiteKeys(range.lo, range.hi);
+  let first = range.lo, last = range.hi, startX = padLeft;
+  while (startX > 0.5) { first--; while (isBlackKey(first)) first--; startX -= whiteW; }
+  for (let x = width - padRight; x < width - 0.5; x += whiteW) { last++; while (isBlackKey(last)) last++; }
+
   const whites = [];
-  for (let m = range.lo; m <= range.hi; m++) if (!isBlackKey(m)) whites.push(m);
-  const whiteW = width / whites.length;
+  for (let m = first; m <= last; m++) if (!isBlackKey(m)) whites.push(m);
 
   const keys = {};
   const whiteKeys = [];
   const blackKeys = [];
 
   whites.forEach(function (midi, i) {
-    const key = { midi: midi, x: i * whiteW, w: whiteW, isBlack: false };
+    const key = { midi: midi, x: startX + i * whiteW, w: whiteW, isBlack: false };
     keys[midi] = key;
     whiteKeys.push(key);
   });
 
-  for (let m = range.lo; m <= range.hi; m++) {
+  for (let m = first; m <= last; m++) {
     if (!isBlackKey(m)) continue;
     const leftWhite = keys[m - 1];               // siyahın solundaki beyaz tuş
     const w = whiteW * BLACK_KEY_WIDTH;
@@ -2608,6 +2613,15 @@ function buildKeyboardLayout(range, width) {
     keys[m] = key;
     blackKeys.push(key);
   }
+
+  // Düşen notanın yeri: normalde tuştan biraz dar; tuşlar darsa tuşu doldurur, siyahlar taşar
+  const narrow = whiteW < NARROW_KEY;
+  Object.keys(keys).forEach(function (m) {
+    const key = keys[m];
+    if (narrow) key.noteW = key.isBlack ? whiteW * 0.8 : whiteW - 1;
+    else key.noteW = key.w - 2 * Math.max(1, key.w * (key.isBlack ? 0.06 : 0.1));
+    key.noteX = key.x + (key.w - key.noteW) / 2;
+  });
 
   return { range: range, whiteW: whiteW, keys: keys, whiteKeys: whiteKeys, blackKeys: blackKeys };
 }
@@ -2647,7 +2661,8 @@ function firstNoteAtOrAfter(notes, t) {
 function createRenderer(canvas, initialSong, clock, practice) {
   const ctx = canvas.getContext('2d');
   let song = initialSong;
-  let range = computeVisibleRange(song.lowest, song.highest);
+  let range = null;
+  let shownHands = null;      // tuş aralığı hangi el seçimine göre hesaplandı
 
   // resize() ile hesaplanan ölçüler
   let W = 0, H = 0, dpr = 1;
@@ -2655,6 +2670,23 @@ function createRenderer(canvas, initialSong, clock, practice) {
   let kbTop = 0, kbH = 0, blackH = 0;
   let pps = 0, lookahead = 2;
   let bgGradient, topFade, whiteKeyGradient, blackKeyGradient, keyShade;
+
+  /**
+   * Dik ekranda yer dar: kenar payı yok ve tek el çalışılırken klavye o elin tuşlarına
+   * yakınlaşır (öbür elin aralık dışındaki soluk notaları görünmez).
+   */
+  function visibleRange() {
+    const portrait = W < H;
+    let lo = song.lowest, hi = song.highest;
+    if (portrait && practice.hands !== HANDS_BOTH) {
+      const own = song.notes.filter(function (n) { return n.hand === practice.hands; });
+      if (own.length) {
+        lo = own.reduce(function (a, n) { return Math.min(a, n.midi); }, MIDI_HIGHEST);
+        hi = own.reduce(function (a, n) { return Math.max(a, n.midi); }, MIDI_LOWEST);
+      }
+    }
+    return computeVisibleRange(lo, hi, portrait ? 0 : RANGE_PADDING);
+  }
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -2666,7 +2698,10 @@ function createRenderer(canvas, initialSong, clock, practice) {
     canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // bundan sonra her şey CSS pikseliyle
 
-    layout = buildKeyboardLayout(range, W);
+    const pad = window.getComputedStyle(canvas.parentNode);   // .roll-wrap: çentik payı
+    shownHands = practice.hands;
+    range = visibleRange();
+    layout = buildKeyboardLayout(range, W, parseFloat(pad.paddingLeft) || 0, parseFloat(pad.paddingRight) || 0);
 
     // Klavye yüksekliği: beyaz tuşun gerçek boy/en oranına yakın,
     // ama ekranın çok küçük ya da çok büyük bir kısmını kaplamasın.
@@ -2677,12 +2712,6 @@ function createRenderer(canvas, initialSong, clock, practice) {
     // Düşme alanının yüksekliğine göre kaç saniye ilerisi görünecek
     lookahead = Math.min(MAX_LOOKAHEAD, Math.max(MIN_LOOKAHEAD, kbTop / TARGET_FALL_SPEED));
     pps = kbTop / lookahead;
-
-    // Tuvalin yanlarında kalan zemin (yatayda çentik payı) aynı geçişi kullansın
-    const wrapStyle = canvas.parentNode.style;
-    wrapStyle.setProperty('--roll-top', THEME.bgTop);
-    wrapStyle.setProperty('--roll-bottom', THEME.bgBottom);
-    wrapStyle.setProperty('--kb-top', kbTop + 'px');
 
     bgGradient = ctx.createLinearGradient(0, 0, 0, kbTop);
     bgGradient.addColorStop(0, THEME.bgTop);
@@ -2728,9 +2757,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const yTop = yBottom - note.press * pps;
     if (yBottom <= 0 || yTop >= kbTop) return;
 
-    const inset = Math.max(1, key.w * (note.isBlack ? 0.06 : 0.1));
-    const x = key.x + inset;
-    const w = key.w - inset * 2;
+    const x = key.noteX;
+    const w = key.noteW;
     const clipped = yBottom > kbTop;               // klavyeye giren kısım çizilmez
     const bottom = clipped ? kbTop : yBottom;
     const h = bottom - yTop;
@@ -2875,6 +2903,7 @@ function createRenderer(canvas, initialSong, clock, practice) {
 
   function draw(now) {
     if (!layout) return;
+    if (practice.hands !== shownHands) resize();   // el seçimi değişti
     const activeKeys = {};   // midi -> el; bu karede basılı olan tuşlar
 
     drawBackground();
@@ -2891,7 +2920,6 @@ function createRenderer(canvas, initialSong, clock, practice) {
     /** Yeni şarkı: görünen tuş aralığı ve tuş konumları yeniden hesaplanır. */
     setSong: function (s) {
       song = s;
-      range = computeVisibleRange(song.lowest, song.highest);
       resize();
     },
     get layout() { return layout; },
