@@ -2750,6 +2750,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
     });
   }
 
+  function snap(v) { return Math.round(v * dpr) / dpr; }
+
   // time: notanın ekrandaki zamanı (döngüde bir sonraki tura kaydırılmış olabilir)
   function drawNote(note, time, now, active, muted) {
     const key = layout.keys[note.midi];
@@ -2759,30 +2761,33 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const yTop = yBottom - note.press * pps;
     if (yBottom <= 0 || yTop >= kbTop) return;
 
-    const x = key.noteX;
-    const w = key.noteW;
+    // Kenarlar ekran pikseline oturur: yarım piksele düşen kenar bulanık görünür
+    const x = snap(key.noteX);
+    const w = snap(key.noteX + key.noteW) - x;
     const clipped = yBottom > kbTop;               // klavyeye giren kısım çizilmez
-    const bottom = clipped ? kbTop : yBottom;
-    const h = bottom - yTop;
+    const bottom = clipped ? kbTop : snap(yBottom);
+    const top = snap(yTop);
+    const h = bottom - top;
     const r = Math.min(6, w * 0.3);
     const colors = THEME.hands[note.hand];
+
+    // Siyah tuş notası komşu beyazın üstüne biner: aralarında zemin renginde ince bir boşluk
+    if (note.isBlack && !muted) {
+      roundRectPath(ctx, x - 1, top - 1, w + 2, h + (clipped ? 1 : 2), r + 1, clipped ? 0 : r + 1);
+      ctx.fillStyle = bgGradient;
+      ctx.fill();
+    }
 
     if (muted) ctx.globalAlpha = MUTED_ALPHA;   // seçilmeyen el: soluk, parlamasız
     if (active && !muted) {
       ctx.shadowColor = colors.base;
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 8;
     }
-    roundRectPath(ctx, x, yTop, w, h, r, clipped ? 0 : r);
+    roundRectPath(ctx, x, top, w, h, r, clipped ? 0 : r);
     ctx.fillStyle = (active && !muted) ? (note.isBlack ? colors.brightDeep : colors.bright)
       : (note.isBlack ? colors.deep : colors.base);
     ctx.fill();
     ctx.shadowBlur = 0;
-
-    // İnce koyu kenar: zeminde görünmez, yalnız üst üste binen komşu notaları ayırır
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-    roundRectPath(ctx, x + 0.5, yTop + 0.5, w - 1, h - 1, r, clipped ? 0 : r);
-    ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
