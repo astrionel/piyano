@@ -2865,8 +2865,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const name = NOTE_NAMES[note.midi % 12];
     const x = key.noteX + key.noteW / 2;
     // Çalınırken ad klavyenin hemen üstünde bekler; nota biterken üst kenarıyla birlikte aşağı kayar
-    // Alt boşluk: yazının yarısından biraz fazla; kısa notada yazı üstten taşmasın diye azalır
-    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65 - 1.5, yBottom - yTop - labelSize));
+    // Alt boşluk: yazıyla orantılı küçük pay; kısa notada yazı üstten taşmasın diye azalır
+    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65 - 3, yBottom - yTop - labelSize));
     const falling = yBottom - gap;
     const waiting = kbTop - gap;
     const y = falling <= waiting ? falling : Math.max(waiting, Math.min(falling, yTop + labelSize));
