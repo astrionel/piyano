@@ -10,6 +10,13 @@
   <title>Piyano Oynatıcı</title>
   <meta name="claude:search" content="Yukarıdan düşen notalarla piyano çalışma oynatıcısı: notalar ekranın altındaki klavyeye düşer, değdiği tuş yanar, sağ el ve sol el ayrı renktedir. MIDI dosyası eklenir, hız, A–B döngüsü ve el seçimiyle bölüm bölüm çalışılır. Koyu ekranlı, telefona göre yapılmış bir falling-notes piano tutorial / MIDI player.">
   <style>
+/* Nota adları: Nunito ExtraBold (SIL Open Font License 1.1), yalnız Do Re Mi Fa Sol La Si harfleri */
+@font-face {
+  font-family: 'NotaAdi';
+  font-weight: 800;
+  src: url(data:font/woff2;base64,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) format('woff2');
+}
+
 /* Piyano Oynatıcı — görünüm
    Renklerin asıl kaynağı app.js içindeki THEME nesnesidir;
    --right / --left değişkenleri oradan ayarlanır. */
@@ -1804,6 +1811,7 @@ const THEME = {
   blackKeyBottom: '#0c0e13',
   hands: {
     right: {
+      label: '#3a0f2b',    // nota adı
       base: '#ff81d4',     // düşen nota (beyaz tuş)
       deep: '#b35795',     // düşen nota (siyah tuş): bir tık koyu
       bright: '#ffb3e5',   // çalınan nota
@@ -1813,6 +1821,7 @@ const THEME = {
       glow: 'rgba(255, 129, 212, '
     },
     left: {
+      label: '#ffffff',
       base: '#5b21ff',
       deep: '#3c15ab',
       bright: '#9d7aff',
@@ -1830,6 +1839,9 @@ const MIDDLE_C = 60;              // orta Do
 
 const RANGE_PADDING = 2;          // şarkı aralığının iki yanına bırakılan yarım ton (dik ekranda 0)
 const NARROW_KEY = 22;            // beyaz tuş bundan darsa (px) notalar tuşu doldurur, okunaklı kalsın
+const NOTE_NAMES = { 0: 'Do', 2: 'Re', 4: 'Mi', 5: 'Fa', 7: 'Sol', 9: 'La', 11: 'Si' };   // siyah tuşlar yazısız
+const LABEL_MIN = 9;              // nota adının en küçük / en büyük yazı boyu (px)
+const LABEL_MAX = 18;
 const MIN_WHITE_KEYS = 15;        // çok dar parçalarda tuşlar aşırı büyümesin
 
 // Gerçek piyano oranları (beyaz tuşa göre)
@@ -2700,6 +2712,7 @@ function createRenderer(canvas, initialSong, clock, practice) {
   let layout = null;
   let kbTop = 0, kbH = 0, blackH = 0;
   let pps = 0, lookahead = 2;
+  let labelSize = LABEL_MIN;
   let bgGradient, topFade, whiteKeyGradient, blackKeyGradient, keyShade;
 
   /**
@@ -2733,6 +2746,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
     shownHands = practice.hands;
     range = visibleRange();
     layout = buildKeyboardLayout(range, W, parseFloat(pad.paddingLeft) || 0, parseFloat(pad.paddingRight) || 0);
+
+    labelSize = Math.round(Math.min(LABEL_MAX, Math.max(LABEL_MIN, layout.whiteW * 0.55)));
 
     // Klavye yüksekliği: beyaz tuşun gerçek boy/en oranına yakın,
     // ama ekranın çok küçük ya da çok büyük bir kısmını kaplamasın.
@@ -2820,6 +2835,27 @@ function createRenderer(canvas, initialSong, clock, practice) {
     ctx.globalAlpha = 1;
   }
 
+  // Nota adı: notanın alt ucunda (yazı tipi style.css'te gömülü)
+  function drawLabel(note, time, now, muted) {
+    const key = layout.keys[note.midi];
+    if (!key) return;
+    const yBottom = kbTop - (time - now) * pps;
+    const yTop = yBottom - note.press * pps;
+    if (yBottom <= 0 || yTop >= kbTop) return;
+    const name = NOTE_NAMES[note.midi % 12];
+    const x = key.noteX + key.noteW / 2;
+    // Çalınırken ad klavyenin hemen üstünde bekler; nota biterken üst kenarıyla birlikte aşağı kayar
+    // Alt boşluk: yazının yarısından biraz fazla; kısa notada yazı üstten taşmasın diye azalır
+    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65, yBottom - yTop - labelSize));
+    const falling = yBottom - gap;
+    const waiting = kbTop - gap;
+    const y = falling <= waiting ? falling : Math.max(waiting, Math.min(falling, yTop + labelSize));
+    if (muted) ctx.globalAlpha = MUTED_ALPHA;
+    ctx.fillStyle = THEME.hands[note.hand].label;
+    ctx.fillText(name, x, y, key.noteW);   // dar notada "Sol" sıkışır, taşmaz
+    ctx.globalAlpha = 1;
+  }
+
   /**
    * Çizilecek nota aralıkları: [ilk nota zamanı, son (hariç), ekran kayması].
    * Döngü açıkken B'den sonrası çizilmez; onun yerine A–B bölümü bir
@@ -2842,14 +2878,19 @@ function createRenderer(canvas, initialSong, clock, practice) {
     return ranges;
   }
 
-  function drawNotes(now, activeKeys) {
+  // labels: false notaları, true nota adlarını çizer (adlar ışığın da üstünde kalsın diye ayrı)
+  function drawNotes(now, activeKeys, labels) {
     const notes = song.notes;
     const from = now - song.maxDuration;
     const until = now + lookahead;
     const ranges = noteRanges(now, from, until);
 
-    // Önce beyaz tuş notaları, sonra dar siyah tuş notaları üstte kalsın
-    for (let pass = 0; pass < 2; pass++) {
+    ctx.font = '800 ' + labelSize + 'px NotaAdi, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+
+    // Önce beyaz tuş notaları, sonra dar siyah tuş notaları üstte kalsın (siyahların adı yok)
+    for (let pass = 0; pass < (labels ? 1 : 2); pass++) {
       const wantBlack = pass === 1;
       ranges.forEach(function (r) {
         const shift = r[2];
@@ -2859,6 +2900,7 @@ function createRenderer(canvas, initialSong, clock, practice) {
           if (n.time >= r[1] || t > until) break;
           if (n.isBlack !== wantBlack) continue;
           const muted = !practice.isAudible(n.hand);
+          if (labels) { drawLabel(n, t, now, muted); continue; }
           const active = t <= now && now < t + n.press;
           if (active && !muted) activeKeys[n.midi] = n.hand;   // seçilmeyen elin tuşu yanmaz
           drawNote(n, t, now, active, muted);
@@ -2944,10 +2986,11 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const activeKeys = {};   // midi -> el; bu karede basılı olan tuşlar
 
     drawBackground();
-    drawNotes(now, activeKeys);
+    drawNotes(now, activeKeys, false);
+    drawHitGlow(activeKeys);
+    drawNotes(now, activeKeys, true);
     ctx.fillStyle = topFade;  // notalar üstte yumuşakça belirsin
     ctx.fillRect(0, 0, W, 44);
-    drawHitGlow(activeKeys);
     drawKeyboard(activeKeys);
   }
 
