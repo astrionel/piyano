@@ -940,7 +940,7 @@ html.home-screen {
   .btn {
     width: 44px;
     height: 44px;
-    margin: 0 4px;
+    margin: 0 2px;
   }
 
   .btn-play {
@@ -1021,6 +1021,9 @@ html.home-screen {
     padding: 8px 12px var(--bar-bottom);
     background: #111414;
   }
+
+  /* Altı düğme dar telefona da sığsın */
+  .buttons .btn { margin: 0 min(7px, calc((100vw - 324px) / 12)); }
 
   .roll-wrap {
     margin-bottom: var(--bar-height);
@@ -1542,6 +1545,13 @@ html.home-screen {
               <text x="14.5" y="18" text-anchor="middle" class="svg-num">10</text>
             </svg>
           </button>
+          <button type="button" class="btn" id="back5Btn" aria-label="5 saniye geri">
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              <path d="M14 5a9 9 0 1 1-8.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M14 1.5v7l-4.5-3.5z"/>
+              <text x="14" y="18" text-anchor="middle" class="svg-num">5</text>
+            </svg>
+          </button>
           <button type="button" class="btn btn-play is-loading" id="playBtn" aria-label="Oynat">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="icon-play">
               <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/>
@@ -1831,6 +1841,7 @@ const BLACK_KEY_SHIFT = { 1: -0.12, 3: 0.12, 6: -0.14, 8: 0, 10: 0.14 };
 const LEAD_IN = 2;                // şarkı başında ilk notadan önceki boşluk (sn)
 const TAIL = 2;                   // son notadan sonraki boşluk (sn)
 const SKIP_SECONDS = 10;          // geri / ileri düğmelerinin atladığı süre
+const SKIP_SHORT = 5;             // kısa geri düğmesi
 const COUNTDOWN_FROM = 3;         // oynat'a basınca 3, 2, 1
 const TARGET_FALL_SPEED = 230;    // hedef düşme hızı (CSS piksel / sn)
 const MIN_LOOKAHEAD = 1.5;        // ekranda en az kaç saniye ilerisi görünsün
@@ -2957,7 +2968,7 @@ function createRenderer(canvas, initialSong, clock, practice) {
 
 
 /* ---------------------------------------------------------------------
-   7) Kontroller: oynat/duraklat, başa sar, ±10 sn, geri sayım,
+   7) Kontroller: oynat/duraklat, başa sar, ±10 sn, 5 sn geri, geri sayım,
       zaman çubuğu, yükleniyor ve ipucu kutuları
    --------------------------------------------------------------------- */
 
@@ -3111,6 +3122,7 @@ function createControls(clock, engine, timeline) {
   playBtn.addEventListener('click', togglePlay);
   $('restartBtn').addEventListener('click', function () { seekTo(timeline.start); });
   $('backBtn').addEventListener('click', function () { seekTo(clock.currentTime - SKIP_SECONDS); });
+  $('back5Btn').addEventListener('click', function () { seekTo(clock.currentTime - SKIP_SHORT); });
   $('fwdBtn').addEventListener('click', function () { seekTo(clock.currentTime + SKIP_SECONDS); });
 
   // Bilgisayarda deneme kolaylığı: boşluk = oynat/duraklat, oklar = ±10 sn
