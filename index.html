@@ -10,11 +10,11 @@
   <title>Piyano Oynatıcı</title>
   <meta name="claude:search" content="Yukarıdan düşen notalarla piyano çalışma oynatıcısı: notalar ekranın altındaki klavyeye düşer, değdiği tuş yanar, sağ el ve sol el ayrı renktedir. MIDI dosyası eklenir, hız, A–B döngüsü ve el seçimiyle bölüm bölüm çalışılır. Koyu ekranlı, telefona göre yapılmış bir falling-notes piano tutorial / MIDI player.">
   <style>
-/* Nota adları: Nunito ExtraBold (SIL Open Font License 1.1), yalnız Do Re Mi Fa Sol La Si harfleri */
+/* Nota adları: Nunito ExtraBold (SIL Open Font License 1.1), yalnız Do Re Mi Fa Sol La Si harfleri ve 1-5 */
 @font-face {
   font-family: 'NotaAdi';
   font-weight: 800;
-  src: url(data:font/woff2;base64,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) format('woff2');
+  src: url(data:font/woff2;base64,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) format('woff2');
 }
 
 /* Piyano Oynatıcı — görünüm
@@ -1708,6 +1708,17 @@ html.home-screen {
 
         <div class="group">
           <div class="group-head">
+            <span class="group-title">Parmak numaraları</span>
+          </div>
+          <div class="segs" id="fingerGroup">
+            <button type="button" class="seg" data-fingers="on">Açık</button>
+            <button type="button" class="seg" data-fingers="off">Kapalı</button>
+          </div>
+          <p class="hint">1 başparmak, 5 serçe parmak. Numaralar otomatik hesaplanan bir öneridir.</p>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
             <span class="group-title">Ses gecikmesi</span>
             <span class="group-value" id="delayValue">0 ms</span>
           </div>
@@ -1862,6 +1873,7 @@ const NARROW_KEY = 22;            // beyaz tuş bundan darsa (px) notalar tuşu 
 const NOTE_NAMES = { 0: 'Do', 2: 'Re', 4: 'Mi', 5: 'Fa', 7: 'Sol', 9: 'La', 11: 'Si' };   // siyah tuşlar yazısız
 const LABEL_MIN = 9;              // nota adının en küçük / en büyük yazı boyu (px)
 const LABEL_MAX = 18;
+const FINGER_MIN = 8;              // parmak numarasının en küçük yazı boyu (px)
 const MIN_WHITE_KEYS = 15;        // çok dar parçalarda tuşlar aşırı büyümesin
 
 // Gerçek piyano oranları (beyaz tuşa göre)
@@ -1987,6 +1999,153 @@ function computePresses(notes) {
   });
 }
 
+/* --- Parmak numaraları (1 = başparmak … 5 = serçe) ---
+   MIDI'de parmak bilgisi olmaz; numaralar en rahat el hareketi aranarak hesaplanan bir öneridir. */
+
+// İki parmak arası uzaklık (yarım ton): [en az, rahat en az, doğal en az, doğal en çok, rahat en çok, en çok].
+// Eksi değer: başparmak alttan geçmiş. Değerler Parncutt ve ark. (1997) parmak modelinden.
+const FINGER_SPANS = {
+  12: [-5, -3, 1, 5, 8, 10], 13: [-4, -2, 3, 7, 10, 12], 14: [-3, -1, 5, 9, 12, 14], 15: [-1, 1, 7, 11, 13, 15],
+  23: [1, 1, 1, 2, 3, 5], 24: [1, 1, 3, 4, 5, 7], 25: [2, 2, 5, 6, 8, 10],
+  34: [1, 1, 1, 2, 2, 4], 35: [1, 1, 3, 4, 5, 7], 45: [1, 1, 1, 2, 3, 5]
+};
+const FINGER_REST = 0.6;      // sn: iki basış arası bundan uzunsa el rahatça yer değiştirir
+const FINGER_SHIFT_MAX = 3;
+const FINGER_SWAP = 8;        // basılı tutulan notada parmak değiştirmenin bedeli
+
+/** a tuşu f, b tuşu g parmağındayken elin zorlanması. Tuşlar başparmaktan serçeye artar. */
+function fingerStrain(a, f, b, g) {
+  if (f === g) return a === b ? 0 : 1 + 3 * Math.abs(a - b);
+  const s = FINGER_SPANS[f < g ? f * 10 + g : g * 10 + f];
+  const d = f < g ? b - a : a - b;
+  let cost = 0;
+  for (let k = 0; k < 3; k++) cost += Math.max(0, s[k] - d) + Math.max(0, d - s[3 + k]);
+  return cost;
+}
+
+/** İki basış öncesine göre zorlanma: el yerinde kalsın diye rahat sınırlar tam, doğal sınırlar az sayılır; üst sınırı var. */
+function fingerShift(a, f, b, g) {
+  if (f === g) return a === b ? 0 : FINGER_SHIFT_MAX;
+  const s = FINGER_SPANS[f < g ? f * 10 + g : g * 10 + f];
+  const d = f < g ? b - a : a - b;
+  let cost = 0;
+  for (let k = 0; k < 3; k++) cost += (k === 2 ? 0.3 : 1) * Math.max(0, s[k] - d) + (k === 0 ? 0.3 : 1) * Math.max(0, d - s[3 + k]);
+  return Math.min(FINGER_SHIFT_MAX, cost);
+}
+
+/** n tuşa sırayı bozmadan parmak dağıtmanın bütün yolları (n = 1..5). */
+function fingerChoices(n) {
+  const out = [];
+  (function add(list, from) {
+    if (list.length === n) { out.push(list); return; }
+    for (let f = from; f <= 5; f++) add(list.concat(f), f + 1);
+  })([], 1);
+  return out;
+}
+
+/** Her notaya finger yazar. notes zamana göre sıralı, press'leri hesaplanmış olmalı. */
+function assignFingers(notes) {
+  const choices = [null, 1, 2, 3, 4, 5].map(function (n) { return n && fingerChoices(n); });
+
+  [HAND_RIGHT, HAND_LEFT].forEach(function (hand) {
+    const own = notes.filter(function (n) { return n.hand === hand; });
+    const pos = function (n) { return hand === HAND_RIGHT ? n.midi : -n.midi; };   // sol el aynada sağ eldir
+    let prev = null;
+
+    for (let i = 0; i < own.length;) {
+      // Birlikte basılan notalar + elin hâlâ tuttuğu notalar
+      const time = own[i].time;
+      const fresh = [];
+      while (i < own.length && own[i].time - time <= GRACE_MIN) {
+        const n = own[i++];
+        if (!fresh.some(function (m) { return m.midi === n.midi; })) fresh.push(n);
+      }
+      fresh.sort(function (a, b) { return pos(a) - pos(b); });
+      while (fresh.length > 5) fresh.splice(fresh.length >> 1, 1);   // tek elde 5'ten çok nota: ortadakiler numarasız
+      const set = fresh.slice();
+      if (prev) {
+        prev.set.slice().sort(function (a, b) { return b.time - a.time; }).forEach(function (n) {
+          if (set.length >= 5 || n.time + n.press <= time + SAME_MOMENT) return;
+          if (set.some(function (m) { return m.midi === n.midi || Math.abs(m.midi - n.midi) > HAND_REACH; })) return;
+          set.push(n);
+        });
+        set.sort(function (a, b) { return pos(a) - pos(b); });
+      }
+
+      const options = choices[set.length];
+      const isFresh = set.map(function (n) { return fresh.indexOf(n) >= 0; });
+      const gap = prev ? time - prev.time : 0;
+      const move = prev && table(prev, options, gap > FINGER_REST ? 0.4 : 1, fingerStrain, FINGER_SWAP);
+      const shift = prev && prev.prev && gap <= FINGER_REST && prev.gap <= FINGER_REST
+        ? table(prev.prev, options, 1, fingerShift, 0) : null;
+
+      // cost[p][o]: önceki basış p, bu basış o seçeneğiyle çalınırsa en düşük toplam bedel
+      const step = { set: set, isFresh: isFresh, time: time, gap: gap, prev: prev, options: options, cost: [], back: [] };
+      const alone = options.map(function (opt) { return shapeCost(set, opt, isFresh); });
+      (prev ? prev.options : [null]).forEach(function (po, p) {
+        step.cost.push([]);
+        step.back.push([]);
+        options.forEach(function (opt, o) {
+          let best = prev ? Infinity : 0, from = 0;
+          if (prev) for (let q = 0; q < prev.cost.length; q++) {
+            const c = prev.cost[q][p] + (shift ? shift[q][o] : 0);
+            if (c < best) { best = c; from = q; }
+          }
+          step.cost[p].push(best + alone[o] + (move ? move[p][o] : 0));
+          step.back[p].push(from);
+        });
+      });
+      prev = step;
+
+      // Eski basışın her seçeneğinden bu basışın her seçeneğine geçişin bedeli
+      function table(old, opts, weight, strain, swapCost) {
+        return old.options.map(function (po) {
+          return opts.map(function (opt) {
+            let sum = 0, pairs = 0, swap = 0;
+            for (let x = 0; x < set.length; x++) {
+              const held = isFresh[x] ? -1 : old.set.indexOf(set[x]);
+              if (held >= 0 && po[held] !== opt[x]) swap += swapCost;
+              if (!isFresh[x]) continue;
+              for (let y = 0; y < old.set.length; y++) {
+                sum += strain(pos(old.set[y]), po[y], pos(set[x]), opt[x]);
+                pairs++;
+              }
+            }
+            return swap + weight * sum / pairs;
+          });
+        });
+      }
+    }
+
+    // Aynı anda duran elin kendi zorlanması
+    function shapeCost(set, opt, isFresh) {
+      let cost = 0;
+      for (let x = 0; x < set.length; x++) {
+        if (isFresh[x]) {
+          if (opt[x] === 4) cost += set.length > 1 ? 0.3 : 0.6;            // zayıf parmaklar
+          if (opt[x] === 5) cost += set.length > 1 ? 0.2 : 0.5;
+          if (set[x].isBlack && opt[x] === 1) cost += 2;                   // siyah tuşta kısa parmaklar
+          if (set[x].isBlack && opt[x] === 5) cost += 0.7;
+        }
+        for (let y = x + 1; y < set.length; y++) cost += fingerStrain(pos(set[x]), opt[x], pos(set[y]), opt[y]);
+      }
+      return cost;
+    }
+
+    if (!prev) return;
+    let p = 0, o = 0;
+    prev.cost.forEach(function (row, i) {
+      row.forEach(function (c, j) { if (c < prev.cost[p][o]) { p = i; o = j; } });
+    });
+    for (let s = prev; s; s = s.prev) {
+      s.set.forEach(function (n, x) { if (s.isFresh[x]) n.finger = s.options[o][x]; });
+      const q = s.back[p][o];
+      o = p;
+      p = q;
+    }
+  });
+}
+
 /**
  * Şarkıyı çizime hazırlar: geçersiz notaları ayıklar, zamana göre sıralar,
  * aralık ve süre bilgilerini bir kez hesaplar. Ham şarkı nesnesine dokunmaz.
@@ -2008,6 +2167,7 @@ function prepareSong(song) {
     .sort(function (a, b) { return a.time - b.time || a.midi - b.midi; });
 
   computePresses(notes);
+  assignFingers(notes);
 
   let lowest = Infinity, highest = -Infinity, endTime = 0, maxDuration = 0;
   notes.forEach(function (n) {
@@ -2733,6 +2893,8 @@ function createRenderer(canvas, initialSong, clock, practice) {
   let kbTop = 0, kbH = 0, blackH = 0;
   let pps = 0, lookahead = 2;
   let labelSize = LABEL_MIN;
+  let fingerSize = FINGER_MIN, fingerW = 0, fingerFits = false;
+  const nameWidths = {};
   let bgGradient, topFade, whiteKeyGradient, blackKeyGradient, keyShade;
 
   /**
@@ -2855,24 +3017,44 @@ function createRenderer(canvas, initialSong, clock, practice) {
     ctx.globalAlpha = 1;
   }
 
-  // Nota adı: notanın alt ucunda (yazı tipi style.css'te gömülü)
+  // Nota adı ve üs gibi parmak numarası: notanın alt ucunda (yazı tipi style.css'te gömülü). Siyah tuşta yalnız numara.
   function drawLabel(note, time, now, muted) {
     const key = layout.keys[note.midi];
     if (!key) return;
     const yBottom = kbTop - (time - now) * pps;
     const yTop = yBottom - note.press * pps;
     if (yBottom <= 0 || yTop >= kbTop) return;
-    const name = NOTE_NAMES[note.midi % 12];
+    const name = NOTE_NAMES[note.midi % 12] || '';
+    const finger = practice.fingers && note.finger ? String(note.finger) : '';
     const x = key.noteX + key.noteW / 2;
+    // Numara adın sağ üstünde; ikisi yan yana sığmayan dar notada adın üstüne çıkar
+    // Çok kısa notada (süs notası) numara içeri sığmaz: notanın hemen üstüne, zeminde okunan açık renkle yazılır
+    const above = finger && yBottom - yTop < (name ? labelSize * (fingerFits ? 1 : 1.35) : fingerSize);
+    const rise = !finger || !name || above ? 0 : labelSize * (fingerFits ? 0.42 : 0.82);
+    const textH = Math.max(name ? labelSize : 0, finger && !above ? rise + fingerSize : 0);
     // Çalınırken ad klavyenin hemen üstünde bekler; nota biterken üst kenarıyla birlikte aşağı kayar
     // Alt boşluk: yazıyla orantılı küçük pay; kısa notada yazı üstten taşmasın diye azalır
-    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65 - 3, yBottom - yTop - labelSize));
+    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65 - 3, yBottom - yTop - textH));
     const falling = yBottom - gap;
     const waiting = kbTop - gap;
-    const y = falling <= waiting ? falling : Math.max(waiting, Math.min(falling, yTop + labelSize));
+    const y = falling <= waiting ? falling : Math.max(waiting, Math.min(falling, yTop + textH));
     if (muted) ctx.globalAlpha = MUTED_ALPHA;
     ctx.fillStyle = THEME.hands[note.hand].label;
-    ctx.fillText(name, x, y, key.noteW);   // dar notada "Sol" sıkışır, taşmaz
+    const nameW = name ? Math.min(key.noteW, nameWidths[name]) : 0;
+    const nameX = finger && fingerFits && !above ? x - fingerW / 2 : x;
+    if (name) {
+      ctx.font = labelFont(labelSize);
+      ctx.fillText(name, nameX, y, key.noteW);   // dar notada "Sol" sıkışır, taşmaz
+    }
+    if (above) {
+      ctx.font = labelFont(fingerSize);
+      ctx.fillStyle = THEME.hands[note.hand].bright;
+      ctx.fillText(finger, x, yTop - 2);
+    } else if (finger) {
+      ctx.font = labelFont(fingerSize);
+      const fx = !name ? x : fingerFits ? nameX + nameW / 2 + fingerW / 2 : key.noteX + key.noteW - fingerW / 2 - 1;
+      ctx.fillText(finger, fx, y - rise);
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -2898,6 +3080,23 @@ function createRenderer(canvas, initialSong, clock, practice) {
     return ranges;
   }
 
+  function labelFont(size) { return '800 ' + size + 'px NotaAdi, -apple-system, sans-serif'; }
+
+  // Yazı tipi sonradan yüklenebildiği için genişlikler her karede ölçülür (8 kısa yazı)
+  function measureLabels() {
+    fingerSize = Math.max(FINGER_MIN, Math.round(labelSize * 0.72));
+    ctx.font = labelFont(fingerSize);
+    fingerW = ctx.measureText('4').width;
+    ctx.font = labelFont(labelSize);
+    let widest = 0;
+    Object.keys(NOTE_NAMES).forEach(function (pc) {
+      const w = ctx.measureText(NOTE_NAMES[pc]).width;
+      nameWidths[NOTE_NAMES[pc]] = w;
+      widest = Math.max(widest, w);
+    });
+    fingerFits = widest + fingerW + 2 <= layout.keys[layout.whiteKeys[0].midi].noteW;
+  }
+
   // labels: false notaları, true nota adlarını çizer (adlar ışığın da üstünde kalsın diye ayrı)
   function drawNotes(now, activeKeys, labels) {
     const notes = song.notes;
@@ -2905,12 +3104,12 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const until = now + lookahead;
     const ranges = noteRanges(now, from, until);
 
-    ctx.font = '800 ' + labelSize + 'px NotaAdi, -apple-system, sans-serif';
+    if (labels) measureLabels();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
 
-    // Önce beyaz tuş notaları, sonra dar siyah tuş notaları üstte kalsın (siyahların adı yok)
-    for (let pass = 0; pass < (labels ? 1 : 2); pass++) {
+    // Önce beyaz tuş notaları, sonra dar siyah tuş notaları üstte kalsın (siyahların adı yok, parmağı var)
+    for (let pass = 0; pass < (labels && !practice.fingers ? 1 : 2); pass++) {
       const wantBlack = pass === 1;
       ranges.forEach(function (r) {
         const shift = r[2];
@@ -4332,6 +4531,32 @@ const DELAY_PRESETS = [0, 300, 600, 950];
 const TEST_GAP = 2;                    // gecikme ölçümü: tıklar arası (sn)
 const TEST_CLICKS = 8;
 
+const FINGERS_KEY = 'oynatici.parmak';
+
+/** "Parmak numaraları" ayarı: bütün şarkılar için ortak, ilk açılışta açık. */
+function createFingerControl(practice) {
+  const buttons = document.querySelectorAll('#fingerGroup .seg');
+  let on = true;
+  try { on = window.localStorage.getItem(FINGERS_KEY) !== '0'; } catch (e) { /* yok say */ }
+
+  function render() {
+    practice.fingers = on;
+    Array.prototype.forEach.call(buttons, function (b) {
+      const mine = (b.getAttribute('data-fingers') === 'on') === on;
+      b.className = 'seg' + (mine ? ' is-on' : '');
+      b.setAttribute('aria-pressed', mine ? 'true' : 'false');
+    });
+  }
+  Array.prototype.forEach.call(buttons, function (b) {
+    b.addEventListener('click', function () {
+      on = b.getAttribute('data-fingers') === 'on';
+      try { window.localStorage.setItem(FINGERS_KEY, on ? '1' : '0'); } catch (e) { /* yok say */ }
+      render();
+    });
+  });
+  render();
+}
+
 /** "Ses gecikmesi" ayarı: şarkıya değil cihaza ait (Bluetooth), o yüzden tek kayıt. */
 function createDelayControl(engine, pauseSong) {
   const $ = function (id) { return document.getElementById(id); };
@@ -4471,6 +4696,7 @@ function createDelayControl(engine, pauseSong) {
   const timeline = { start: -LEAD_IN, end: song.endTime + TAIL };   // şarkı değişince yerinde güncellenir
   const controls = createControls(clock, engine, timeline);
   createDelayControl(engine, controls.pauseQuietly);
+  createFingerControl(practice);
   const panel = createPracticePanel({
     clock: clock, scheduler: scheduler, practice: practice, timeline: timeline, controls: controls
   });
