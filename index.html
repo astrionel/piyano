@@ -1000,6 +1000,16 @@ html.home-screen {
   }
 }
 
+/* Küçük telefon yan: şarkı adı gizlenir, zaman çubuğuna yer kalır */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 740px) {
+  .song-title { display: none; }
+}
+
+/* Çok dar telefon: düğmeler biraz daralabilir */
+@media (orientation: portrait) and (max-width: 345px) {
+  .buttons .btn:not(.btn-play) { min-width: 38px; }
+}
+
 
 /* ---------- Dik ekran: oynatma düğmeleri klavyenin altında ----------
    Telefonun yuvarlak köşeleri uçtaki tuşları kırpmasın; düğmeler başparmağa yakın olsun. */
@@ -1025,12 +1035,13 @@ html.home-screen {
     bottom: 0;
     z-index: 6;                       /* ayarlar paneli arkasından kayarak açılır */
     height: var(--bar-height);
-    padding: 8px 12px var(--bar-bottom);
+    padding: 8px 8px var(--bar-bottom);
     background: #111414;
   }
 
-  /* Altı düğme dar telefona da sığsın */
-  .buttons .btn { margin: 0 min(7px, calc((100vw - 324px) / 12)); }
+  /* Yedi düğme dar telefona da sığsın; Oynat hep yuvarlak kalır */
+  .buttons .btn { margin: 0 max(0px, min(7px, calc((100vw - 340px) / 14))); }
+  .buttons .btn-play { flex-shrink: 0; }
 
   .roll-wrap {
     margin-bottom: var(--bar-height);
@@ -1568,6 +1579,15 @@ html.home-screen {
               <rect x="13.5" y="5" width="4" height="14" rx="1.2"/>
             </svg>
           </button>
+          <button type="button" class="btn" id="fwd5Btn" aria-label="5 saniye ileri">
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              <g transform="translate(28 0) scale(-1 1)">
+                <path d="M14 5a9 9 0 1 1-8.5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <path d="M14 1.5v7l-4.5-3.5z"/>
+              </g>
+              <text x="14" y="18" text-anchor="middle" class="svg-num">5</text>
+            </svg>
+          </button>
           <button type="button" class="btn" id="fwdBtn" aria-label="10 saniye ileri">
             <svg viewBox="0 0 28 28" aria-hidden="true">
               <g transform="translate(28 0) scale(-1 1)">
@@ -1853,7 +1873,7 @@ const BLACK_KEY_SHIFT = { 1: -0.12, 3: 0.12, 6: -0.14, 8: 0, 10: 0.14 };
 const LEAD_IN = 2;                // şarkı başında ilk notadan önceki boşluk (sn)
 const TAIL = 2;                   // son notadan sonraki boşluk (sn)
 const SKIP_SECONDS = 10;          // geri / ileri düğmelerinin atladığı süre
-const SKIP_SHORT = 5;             // kısa geri düğmesi
+const SKIP_SHORT = 5;             // kısa geri / ileri düğmeleri
 const COUNTDOWN_FROM = 3;         // oynat'a basınca 3, 2, 1
 const TARGET_FALL_SPEED = 230;    // hedef düşme hızı (CSS piksel / sn)
 const MIN_LOOKAHEAD = 1.5;        // ekranda en az kaç saniye ilerisi görünsün
@@ -2846,7 +2866,7 @@ function createRenderer(canvas, initialSong, clock, practice) {
     const x = key.noteX + key.noteW / 2;
     // Çalınırken ad klavyenin hemen üstünde bekler; nota biterken üst kenarıyla birlikte aşağı kayar
     // Alt boşluk: yazının yarısından biraz fazla; kısa notada yazı üstten taşmasın diye azalır
-    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65, yBottom - yTop - labelSize));
+    const gap = Math.max(labelSize * 0.25, Math.min(labelSize * 0.65 - 1.5, yBottom - yTop - labelSize));
     const falling = yBottom - gap;
     const waiting = kbTop - gap;
     const y = falling <= waiting ? falling : Math.max(waiting, Math.min(falling, yTop + labelSize));
@@ -3166,6 +3186,7 @@ function createControls(clock, engine, timeline) {
   $('restartBtn').addEventListener('click', function () { seekTo(timeline.start); });
   $('backBtn').addEventListener('click', function () { seekTo(clock.currentTime - SKIP_SECONDS); });
   $('back5Btn').addEventListener('click', function () { seekTo(clock.currentTime - SKIP_SHORT); });
+  $('fwd5Btn').addEventListener('click', function () { seekTo(clock.currentTime + SKIP_SHORT); });
   $('fwdBtn').addEventListener('click', function () { seekTo(clock.currentTime + SKIP_SECONDS); });
 
   // Bilgisayarda deneme kolaylığı: boşluk = oynat/duraklat, oklar = ±10 sn
