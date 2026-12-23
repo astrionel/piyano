@@ -2463,16 +2463,16 @@ function createScheduler(clock, engine, initialSong, practice) {
 
   function forEachSegment(from, to, fn) {
     const loop = clock.loop;
+    const len = loop ? loop.end - loop.start : 0;
     let cur = from;
+    let k = loop && cur >= loop.end ? Math.floor((cur - loop.start) / len) : 0;   // kaçıncı tur
     while (cur < to) {
-      let k = 0, segEnd = Infinity;
-      if (loop) {
-        const len = loop.end - loop.start;
-        k = cur < loop.end ? 0 : Math.floor((cur - loop.start) / len);
-        segEnd = loop.end + k * len;
-      }
+      let segEnd = loop ? loop.end + k * len : Infinity;
+      // Tam B sınırında yuvarlama hatası bir önceki turu verebilir: o tur bitti, sonrakine
+      // geç. Yoksa cur hiç ilerlemez ve uygulama donar.
+      if (segEnd <= cur) { k++; segEnd = loop.end + k * len; }
       const stop = Math.min(to, segEnd);
-      const shift = k * (loop ? loop.end - loop.start : 0);
+      const shift = k * len;
       fn(cur - shift, stop - shift, shift);
       cur = stop;
     }
