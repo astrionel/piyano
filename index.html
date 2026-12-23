@@ -2115,7 +2115,10 @@ function createAudioEngine() {
   try { ctx = new AC({ latencyHint: 'interactive' }); } catch (e) { ctx = new AC(); }
 
   // iOS 17+: sessiz moddayken de çalsın (desteklemeyen cihazda etkisi yok)
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* yok say */ }
+  function setSession(type) {
+    try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch (e) { /* yok say */ }
+  }
+  setSession('playback');
 
   const master = ctx.createGain();
   master.gain.value = 0.8;
@@ -2257,6 +2260,8 @@ function createAudioEngine() {
    * çağrılır; context'i başlatır ve sessiz kısa bir ses çalar.
    */
   function unlock() {
+    if (document.hidden) return;      // uygulamadan çıkış hareketi sesi geri açmasın
+    setSession('playback');
     if (ctx.state !== 'running' && ctx.resume) ctx.resume();
     if (unlocked) return;
     unlocked = true;
@@ -2265,6 +2270,18 @@ function createAudioEngine() {
     s.buffer = b;
     s.connect(ctx.destination);
     s.start(0);
+  }
+
+  /**
+   * Arka plana geçince ses sistemini bırakır. Yalnız şarkıyı duraklatmak yetmez: açık kalan
+   * AudioContext yüzünden iPhone uygulamayı "çalıyor" gösterir. Sonraki dokunuşta unlock() açar.
+   */
+  function sleep() {
+    if (ctx.state === 'running' && ctx.suspend) {
+      const p = ctx.suspend();
+      if (p && p.catch) p.catch(function () { /* yok say */ });
+    }
+    setSession('auto');
   }
 
   // Kulağa şu anda gelen sesin AudioContext zamanı. ctx.currentTime parça parça
@@ -2307,6 +2324,7 @@ function createAudioEngine() {
     stopAll: stopAll,
     stopWhere: stopWhere,
     unlock: unlock,
+    sleep: sleep,
     audibleTime: audibleTime,
     setUserDelay: setUserDelay,
     /** Hiç gecikme düşülmemiş, pürüzsüz ses saati (ölçüm toplam gecikmeyi bulsun diye). */
@@ -4590,7 +4608,13 @@ function createDelayControl(engine, pauseSong) {
 
   // Arka plana geçince ya da ses sistemi kesilince duraklat
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) controls.pauseQuietly();
+    if (!document.hidden) return;
+    controls.pauseQuietly();
+    engine.sleep();
+  });
+  window.addEventListener('pagehide', function () {
+    controls.pauseQuietly();
+    engine.sleep();
   });
   engine.context.onstatechange = function () {
     if (engine.context.state !== 'running' && clock.playing) controls.pauseQuietly();
